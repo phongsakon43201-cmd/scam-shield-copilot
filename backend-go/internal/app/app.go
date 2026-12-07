@@ -1,7 +1,11 @@
 package app
 
 import (
+	"strings"
+	"time"
+
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/fiber/v2/middleware/recover"
 	"github.com/gofiber/swagger"
 
@@ -13,10 +17,15 @@ import (
 	"scam-shield-copilot/backend-go/internal/service"
 )
 
+const defaultFrontendOrigin = "http://localhost:5173"
+
 // Config holds dependencies required to wire the Go Fiber application.
 type Config struct {
 	JWTSecret           []byte
 	StripeWebhookSecret []byte
+	StripeSecretKey     string
+	FrontendOrigin      string
+	NowFn               func() time.Time
 	PhoneRepo           repository.PhoneBindingRepository
 	CallerCache         repository.CallerIDCache
 	QuotaRepo           repository.FairUseQuotaRepository
@@ -31,6 +40,9 @@ type Config struct {
 	SSEBroker           *sse.Broker
 	StripeEventRepo     repository.StripeEventRepository
 	GuardianRepo        repository.GuardianRepository
+	OTPRepo             repository.OTPRepository
+	OTPSender           repository.OTPSender
+	CheckoutCreator     repository.CheckoutSessionCreator
 }
 
 // NewApp constructs and wires the 5-layer Go Fiber application for both cmd/server and app.Test().
@@ -110,6 +122,32 @@ func NewApp(cfg Config) *fiber.App {
 		stripeSecret = []byte("whsec_dev_scam_shield_secret")
 	}
 
+	frontendOrigin := strings.TrimSpace(cfg.FrontendOrigin)
+	if frontendOrigin == "" || frontendOrigin == "*" {
+		frontendOrigin = defaultFrontendOrigin
+	}
+
+	otpRepo := cfg.OTPRepo
+	if otpRepo == nil {
+		otpRepo = repository.NewMemoryOTPRepository(cfg.NowFn)
+	}
+
+	otpSender := cfg.OTPSender
+	exposeDevOTP := false
+	if otpSender == nil {
+		otpSender = repository.NewMemoryOTPSender()
+		exposeDevOTP = true
+	}
+
+	checkoutCreator := cfg.CheckoutCreator
+	if checkoutCreator == nil {
+		if strings.TrimSpace(cfg.StripeSecretKey) != "" {
+			checkoutCreator = repository.NewStripeCheckoutSessionCreator(cfg.StripeSecretKey, nil)
+		} else {
+			checkoutCreator = repository.NewDevCheckoutSessionCreator()
+		}
+	}
+
 	phoneService := service.NewGuardianPhoneService(phoneRepo, callerCache)
 	sipService := service.NewSIPQuotaService(phoneService, quotaRepo, callRepo, alertQueue)
 	voiceService := service.NewVoiceProfileService(voiceProfileRepo, voiceProfileCache, objectStorage, aiSynthesizer)
@@ -125,6 +163,8 @@ func NewApp(cfg Config) *fiber.App {
 	)
 	stripeService := service.NewStripeWebhookService(stripeSecret, stripeEventRepo, quotaRepo, guardianRepo)
 	telemetryService := service.NewValidationTelemetryService(phoneRepo, callRepo, guardianRepo)
+	authOTPService := service.NewAuthOTPService(otpRepo, otpSender, guardianRepo, cfg.JWTSecret, exposeDevOTP, cfg.NowFn)
+	quotaBillingService := service.NewQuotaBillingService(quotaRepo, guardianRepo, checkoutCreator, frontendOrigin, cfg.NowFn)
 
 	healthHandler := handler.NewHealthHandler()
 	phoneHandler := handler.NewGuardianPhoneHandler(phoneService)
@@ -133,11 +173,19 @@ func NewApp(cfg Config) *fiber.App {
 	riskSSEHandler := handler.NewRiskSSEHandler(riskService, sseBroker)
 	stripeHandler := handler.NewStripeWebhookHandler(stripeService)
 	telemetryHandler := handler.NewValidationTelemetryHandler(telemetryService)
+	authOTPHandler := handler.NewAuthOTPHandler(authOTPService)
+	quotaBillingHandler := handler.NewQuotaBillingHandler(quotaBillingService)
 
 	fiberApp := fiber.New(fiber.Config{
 		AppName: "Scam-Shield Co-Pilot Backend",
 	})
 	fiberApp.Use(recover.New())
+	fiberApp.Use(cors.New(cors.Config{
+		AllowOrigins:     frontendOrigin,
+		AllowCredentials: true,
+		AllowHeaders:     "Origin, Content-Type, Accept, Authorization",
+		AllowMethods:     "GET, POST, PUT, DELETE, OPTIONS",
+	}))
 
 	// Public healthcheck & Swagger UI
 	fiberApp.Get("/health", healthHandler.HealthCheck)
@@ -145,6 +193,11 @@ func NewApp(cfg Config) *fiber.App {
 
 	// v1 API
 	v1 := fiberApp.Group("/v1")
+
+	// Guardian Phone OTP Authentication (public)
+	auth := v1.Group("/auth")
+	auth.Post("/otp/request", authOTPHandler.RequestOTP)
+	auth.Post("/otp/verify", authOTPHandler.VerifyOTP)
 
 	// SIP 3-Way Call Bridge edge guard, utterance scoring & quota endpoints
 	sip := v1.Group("/sip")
@@ -159,12 +212,17 @@ func NewApp(cfg Config) *fiber.App {
 	// Authenticated Guardian API (anti-IDOR via jwtmid)
 	jwtMiddleware := middleware.NewJWTMiddleware(cfg.JWTSecret)
 	guardian := v1.Group("/guardian", jwtMiddleware)
+	guardian.Get("/quota", quotaBillingHandler.GetQuota)
 	guardian.Post("/seniors/phones", phoneHandler.RegisterPhone)
 	guardian.Get("/seniors/phones", phoneHandler.ListPhones)
 	guardian.Post("/voice-profile", voiceHandler.CreateVoiceProfile)
 	guardian.Delete("/voice-profile", voiceHandler.DeleteVoiceProfile)
 	guardian.Get("/alerts/stream", riskSSEHandler.StreamAlerts)
 	guardian.Post("/calls/:call_id/feedback", telemetryHandler.RecordCallFeedback)
+
+	// Billing checkout (authenticated)
+	billing := v1.Group("/billing", jwtMiddleware)
+	billing.Post("/checkout", quotaBillingHandler.CreateCheckout)
 
 	// 14-day B2C validation telemetry summary (authenticated)
 	validation := v1.Group("/validation", jwtMiddleware)

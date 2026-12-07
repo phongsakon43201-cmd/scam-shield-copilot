@@ -33,7 +33,9 @@ func main() {
 	}
 
 	cfg := app.Config{
-		JWTSecret: []byte(jwtSecret),
+		JWTSecret:       []byte(jwtSecret),
+		FrontendOrigin:  os.Getenv("FRONTEND_ORIGIN"),
+		StripeSecretKey: os.Getenv("STRIPE_SECRET_KEY"),
 	}
 
 	if stripeSecret := os.Getenv("STRIPE_WEBHOOK_SECRET"); stripeSecret != "" {

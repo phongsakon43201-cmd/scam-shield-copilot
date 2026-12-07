@@ -45,6 +45,179 @@
                 }
             }
         },
+        "/v1/auth/otp/request": {
+            "post": {
+                "description": "Normalizes a Thai or E.164 phone number, issues a 6-digit OTP with 5-minute TTL, and enforces a 60-second resend cooldown per phone.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Request a 6-digit phone OTP for Guardian login",
+                "parameters": [
+                    {
+                        "description": "Phone number for OTP delivery",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.OTPRequestPayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.RequestOTPResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.OTPErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/handler.OTPErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.OTPErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/auth/otp/verify": {
+            "post": {
+                "description": "Verifies the OTP using constant-time comparison with max 5 failed attempts per challenge. On success, creates/loads the Guardian, signs an HS256 JWT, sets HTTP-only SameSite=Lax cookie _bn_token (MaxAge=86400), and returns { token, guardian }.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Verify a 6-digit phone OTP and issue Guardian session JWT + cookie",
+                "parameters": [
+                    {
+                        "description": "Phone number and 6-digit OTP code",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.OTPVerifyPayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.VerifyOTPResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.OTPErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.OTPErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/handler.OTPErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.OTPErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/billing/checkout": {
+            "post": {
+                "description": "Creates a Stripe Checkout session for the authenticated Guardian (default plan: plus_60) with FRONTEND_ORIGIN ?checkout=success and ?checkout=cancel return URLs.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Billing"
+                ],
+                "summary": "Create a Stripe Checkout session for Plus upgrade or minute top-up",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bearer JWT token (or _bn_token cookie)",
+                        "name": "Authorization",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Plan selection (defaults to plus_60)",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/handler.BillingCheckoutRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.BillingCheckoutResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/guardian/alerts/stream": {
             "get": {
                 "description": "Opens a Server-Sent Events (text/event-stream) connection scoped strictly to the authenticated Guardian household (anti-IDOR).",
@@ -158,6 +331,52 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/guardian/quota": {
+            "get": {
+                "description": "Returns the authenticated Guardian's current monthly FairUseQuota usage, 25-minute limit, +5-minute Soft-Cap Grace Finish eligibility, and plan tier (creating the default 1500s quota if absent).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Guardian"
+                ],
+                "summary": "Get monthly FairUseQuota summary for authenticated Guardian",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bearer JWT token (or _bn_token cookie)",
+                        "name": "Authorization",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.GuardianQuotaSummary"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
@@ -770,6 +989,32 @@
                 "CallStatusRejected"
             ]
         },
+        "domain.Guardian": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "line_user_id": {
+                    "type": "string"
+                },
+                "phone_e164": {
+                    "type": "string"
+                },
+                "real_paid_converted": {
+                    "type": "boolean"
+                }
+            }
+        },
         "domain.RiskTier": {
             "type": "string",
             "enum": [
@@ -811,6 +1056,15 @@
                 },
                 "window_days": {
                     "type": "integer"
+                }
+            }
+        },
+        "handler.BillingCheckoutRequest": {
+            "type": "object",
+            "properties": {
+                "plan": {
+                    "type": "string",
+                    "example": "plus_60"
                 }
             }
         },
@@ -924,6 +1178,45 @@
                     "items": {
                         "$ref": "#/definitions/handler.PhoneBindingResponse"
                     }
+                }
+            }
+        },
+        "handler.OTPErrorResponse": {
+            "type": "object",
+            "properties": {
+                "error_code": {
+                    "type": "string",
+                    "example": "OTP_COOLDOWN"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "please wait 45 seconds before requesting another OTP"
+                },
+                "retry_after_sec": {
+                    "type": "integer",
+                    "example": 45
+                }
+            }
+        },
+        "handler.OTPRequestPayload": {
+            "type": "object",
+            "properties": {
+                "phone": {
+                    "type": "string",
+                    "example": "0812345678"
+                }
+            }
+        },
+        "handler.OTPVerifyPayload": {
+            "type": "object",
+            "properties": {
+                "otp": {
+                    "type": "string",
+                    "example": "123456"
+                },
+                "phone": {
+                    "type": "string",
+                    "example": "0812345678"
                 }
             }
         },
@@ -1129,6 +1422,93 @@
                 }
             }
         },
+        "service.BillingCheckoutResult": {
+            "type": "object",
+            "properties": {
+                "checkout_url": {
+                    "type": "string",
+                    "example": "https://checkout.stripe.com/c/pay/cs_dev_plus_60_000001"
+                },
+                "plan": {
+                    "type": "string",
+                    "example": "plus_60"
+                },
+                "session_id": {
+                    "type": "string",
+                    "example": "cs_dev_plus_60_000001"
+                }
+            }
+        },
+        "service.GuardianQuotaSummary": {
+            "type": "object",
+            "properties": {
+                "grace_max_seconds": {
+                    "type": "integer",
+                    "example": 300
+                },
+                "guardian_id": {
+                    "type": "string",
+                    "example": "guardian-123"
+                },
+                "in_grace_eligible": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "limit_minutes": {
+                    "type": "number",
+                    "example": 25
+                },
+                "limit_seconds": {
+                    "type": "integer",
+                    "example": 1500
+                },
+                "month_key": {
+                    "type": "string",
+                    "example": "2026-12"
+                },
+                "percent_used": {
+                    "type": "number",
+                    "example": 80
+                },
+                "plan_tier": {
+                    "type": "string",
+                    "example": "free"
+                },
+                "used_minutes": {
+                    "type": "number",
+                    "example": 20
+                },
+                "used_seconds": {
+                    "type": "integer",
+                    "example": 1200
+                }
+            }
+        },
+        "service.RequestOTPResult": {
+            "type": "object",
+            "properties": {
+                "cooldown_sec": {
+                    "type": "integer",
+                    "example": 60
+                },
+                "dev_otp": {
+                    "type": "string",
+                    "example": "123456"
+                },
+                "expires_in_sec": {
+                    "type": "integer",
+                    "example": 300
+                },
+                "phone_e164": {
+                    "type": "string",
+                    "example": "+66812345678"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "sent"
+                }
+            }
+        },
         "service.StripeWebhookResult": {
             "type": "object",
             "properties": {
@@ -1195,6 +1575,18 @@
                 },
                 "voice_profile_audio_key": {
                     "type": "string"
+                }
+            }
+        },
+        "service.VerifyOTPResult": {
+            "type": "object",
+            "properties": {
+                "guardian": {
+                    "$ref": "#/definitions/domain.Guardian"
+                },
+                "token": {
+                    "type": "string",
+                    "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
                 }
             }
         }
