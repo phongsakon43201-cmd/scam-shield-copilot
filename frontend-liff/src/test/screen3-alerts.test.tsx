@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import sseEventContract from "../../../docs/contracts/sse-events.json";
 import { LiveAlertsScreen } from "../features/alerts/LiveAlertsScreen";
 
 const FORBIDDEN_JARGON = ["SSE", "SQS", "E.164", "JWT", "Redis", "MongoDB"];
@@ -467,5 +468,28 @@ describe("Screen 3: LiveAlertsScreen (Layout B Sticky Dock)", () => {
       }),
     );
     assertNoTechnicalJargon(container);
+  });
+
+  it("subscribes to every canonical SSE event name defined in docs/contracts/sse-events.json", () => {
+    const addSpy = vi.spyOn(MockEventSource.prototype, "addEventListener");
+    const removeSpy = vi.spyOn(MockEventSource.prototype, "removeEventListener");
+
+    const { unmount } = render(
+      <LiveAlertsScreen seniorPhone="+66898881122" seniorName="คุณแม่" />,
+    );
+
+    expect(sseEventContract.events.length).toBeGreaterThan(0);
+
+    const subscribedEvents = new Set(addSpy.mock.calls.map(([eventName]) => eventName));
+    for (const contractEvent of sseEventContract.events) {
+      expect(subscribedEvents.has(contractEvent)).toBe(true);
+    }
+
+    unmount();
+
+    const unsubscribedEvents = new Set(removeSpy.mock.calls.map(([eventName]) => eventName));
+    for (const contractEvent of sseEventContract.events) {
+      expect(unsubscribedEvents.has(contractEvent)).toBe(true);
+    }
   });
 });

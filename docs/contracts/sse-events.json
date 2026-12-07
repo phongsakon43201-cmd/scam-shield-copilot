@@ -1,0 +1,9 @@
+{
+  "version": "1.0",
+  "stream_endpoint": "/v1/guardian/alerts/stream",
+  "events": [
+    "MEDIUM_RISK_WARNING",
+    "HIGH_RISK_CRITICAL",
+    "CRITICAL_RISK_ALERT"
+  ]
+}
