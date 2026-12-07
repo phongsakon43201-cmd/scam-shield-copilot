@@ -20,6 +20,7 @@ type MongoPhoneStore interface {
 	FindByGuardian(ctx context.Context, guardianID string) ([]domain.PhoneBinding, error)
 	FindOneByPhoneE164(ctx context.Context, phoneE164 string) (*domain.PhoneBinding, error)
 	DeleteByGuardianAndPhone(ctx context.Context, guardianID, phoneE164 string) (deletedCount int64, err error)
+	DistinctGuardianIDs(ctx context.Context) ([]string, error)
 }
 
 // MongoPhoneBindingAdapter adapts a MongoDB collection (with unique index on phone_e164)
@@ -81,4 +82,9 @@ func (a *MongoPhoneBindingAdapter) UnbindPhone(ctx context.Context, guardianID, 
 		return domain.ErrNotFound
 	}
 	return nil
+}
+
+// ListAllGuardianIDs returns all distinct Guardian IDs in MongoDB.
+func (a *MongoPhoneBindingAdapter) ListAllGuardianIDs(ctx context.Context) ([]string, error) {
+	return a.store.DistinctGuardianIDs(ctx)
 }

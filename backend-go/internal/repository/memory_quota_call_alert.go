@@ -157,6 +157,18 @@ func (r *MemoryScreenedCallRepository) Update(_ context.Context, call domain.Scr
 	return &cp, nil
 }
 
+// ListAll returns a snapshot of all ScreenedCalls.
+func (r *MemoryScreenedCallRepository) ListAll(_ context.Context) ([]domain.ScreenedCall, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	out := make([]domain.ScreenedCall, 0, len(r.calls))
+	for _, c := range r.calls {
+		out = append(out, c)
+	}
+	return out, nil
+}
+
 // MemoryAlertQueue is a thread-safe in-memory SQS AlertQueue stub for tests and local runs.
 type MemoryAlertQueue struct {
 	mu       sync.RWMutex

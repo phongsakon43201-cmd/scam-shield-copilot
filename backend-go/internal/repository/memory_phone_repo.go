@@ -109,3 +109,15 @@ func (r *MemoryPhoneBindingRepository) UnbindPhone(_ context.Context, guardianID
 	}
 	return nil
 }
+
+// ListAllGuardianIDs returns all distinct Guardian IDs with at least one bound phone.
+func (r *MemoryPhoneBindingRepository) ListAllGuardianIDs(_ context.Context) ([]string, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	ids := make([]string, 0, len(r.byGuardianID))
+	for id := range r.byGuardianID {
+		ids = append(ids, id)
+	}
+	return ids, nil
+}

@@ -100,19 +100,34 @@ const (
 
 // ScreenedCall represents a Trigger-Only call routed through the SIP 3-Way Call Bridge.
 type ScreenedCall struct {
-	ID                string     `json:"id" bson:"_id"`
-	GuardianID        string     `json:"guardian_id" bson:"guardian_id"`
-	CallerID          string     `json:"caller_id" bson:"caller_id"`
-	Status            CallStatus `json:"status" bson:"status"`
-	RiskScore         int        `json:"risk_score" bson:"risk_score"`
-	RiskTier          RiskTier   `json:"risk_tier" bson:"risk_tier"`
-	AudioInjections   int        `json:"audio_injections" bson:"audio_injections"`
-	DurationSeconds   int        `json:"duration_seconds" bson:"duration_seconds"`
-	GraceUsedSeconds  int        `json:"grace_used_seconds" bson:"grace_used_seconds"`
-	MaskedTranscripts []string   `json:"masked_transcripts,omitempty" bson:"masked_transcripts,omitempty"`
-	RejectReason      string     `json:"reject_reason,omitempty" bson:"reject_reason,omitempty"`
-	StartedAt         time.Time  `json:"started_at" bson:"started_at"`
-	EndedAt           *time.Time `json:"ended_at,omitempty" bson:"ended_at,omitempty"`
+	ID                    string     `json:"id" bson:"_id"`
+	GuardianID            string     `json:"guardian_id" bson:"guardian_id"`
+	CallerID              string     `json:"caller_id" bson:"caller_id"`
+	Status                CallStatus `json:"status" bson:"status"`
+	RiskScore             int        `json:"risk_score" bson:"risk_score"`
+	RiskTier              RiskTier   `json:"risk_tier" bson:"risk_tier"`
+	AudioInjections       int        `json:"audio_injections" bson:"audio_injections"`
+	DurationSeconds       int        `json:"duration_seconds" bson:"duration_seconds"`
+	GraceUsedSeconds      int        `json:"grace_used_seconds" bson:"grace_used_seconds"`
+	InterventionLatencyMs int64      `json:"intervention_latency_ms" bson:"intervention_latency_ms"`
+	EndedBySeniorHangup   bool       `json:"ended_by_senior_hangup" bson:"ended_by_senior_hangup"`
+	ReportedFalsePositive bool       `json:"reported_false_positive" bson:"reported_false_positive"`
+	MaskedTranscripts     []string   `json:"masked_transcripts,omitempty" bson:"masked_transcripts,omitempty"`
+	RejectReason          string     `json:"reject_reason,omitempty" bson:"reject_reason,omitempty"`
+	StartedAt             time.Time  `json:"started_at" bson:"started_at"`
+	EndedAt               *time.Time `json:"ended_at,omitempty" bson:"ended_at,omitempty"`
+}
+
+// ValidationSummary aggregates PII-free 14-day B2C validation KPIs.
+type ValidationSummary struct {
+	WindowDays         int     `json:"window_days"`
+	TotalHouseholds    int     `json:"total_households"`
+	TotalScreenedCalls int     `json:"total_screened_calls"`
+	ActivationRate     float64 `json:"activation_rate"`
+	P95LatencyMs       int64   `json:"p95_latency_ms"`
+	HighRiskHangupRate float64 `json:"high_risk_hangup_rate"`
+	FalsePositiveRate  float64 `json:"false_positive_rate"`
+	RealPaidWTPRate    float64 `json:"real_paid_wtp_rate"`
 }
 
 // DefaultAudioCooldown is the 30-second playback cooldown between HIGH/CRITICAL audio warnings.

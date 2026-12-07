@@ -122,6 +122,7 @@ func NewApp(cfg Config) *fiber.App {
 		sseBroker,
 	)
 	stripeService := service.NewStripeWebhookService(stripeSecret, stripeEventRepo, quotaRepo, guardianRepo)
+	telemetryService := service.NewValidationTelemetryService(phoneRepo, callRepo, guardianRepo)
 
 	healthHandler := handler.NewHealthHandler()
 	phoneHandler := handler.NewGuardianPhoneHandler(phoneService)
@@ -129,6 +130,7 @@ func NewApp(cfg Config) *fiber.App {
 	voiceHandler := handler.NewVoiceProfileHandler(voiceService)
 	riskSSEHandler := handler.NewRiskSSEHandler(riskService, sseBroker)
 	stripeHandler := handler.NewStripeWebhookHandler(stripeService)
+	telemetryHandler := handler.NewValidationTelemetryHandler(telemetryService)
 
 	fiberApp := fiber.New(fiber.Config{
 		AppName: "Scam-Shield Co-Pilot Backend",
@@ -152,12 +154,18 @@ func NewApp(cfg Config) *fiber.App {
 	v1.Post("/webhooks/stripe", stripeHandler.HandleStripeWebhook)
 
 	// Authenticated Guardian API (anti-IDOR via jwtmid)
-	guardian := v1.Group("/guardian", middleware.NewJWTMiddleware(cfg.JWTSecret))
+	jwtMiddleware := middleware.NewJWTMiddleware(cfg.JWTSecret)
+	guardian := v1.Group("/guardian", jwtMiddleware)
 	guardian.Post("/seniors/phones", phoneHandler.RegisterPhone)
 	guardian.Get("/seniors/phones", phoneHandler.ListPhones)
 	guardian.Post("/voice-profile", voiceHandler.CreateVoiceProfile)
 	guardian.Delete("/voice-profile", voiceHandler.DeleteVoiceProfile)
 	guardian.Get("/alerts/stream", riskSSEHandler.StreamAlerts)
+	guardian.Post("/calls/:call_id/feedback", telemetryHandler.RecordCallFeedback)
+
+	// 14-day B2C validation telemetry summary (authenticated)
+	validation := v1.Group("/validation", jwtMiddleware)
+	validation.Get("/summary", telemetryHandler.GetValidationSummary)
 
 	return fiberApp
 }

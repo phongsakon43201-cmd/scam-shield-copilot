@@ -88,3 +88,15 @@ func (r *MemoryGuardianRepository) IsRealPaidConverted(_ context.Context, guardi
 	}
 	return g.RealPaidConverted, nil
 }
+
+// ListAll returns a snapshot of all tracked Guardians.
+func (r *MemoryGuardianRepository) ListAll(_ context.Context) ([]domain.Guardian, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	out := make([]domain.Guardian, 0, len(r.guardians))
+	for _, g := range r.guardians {
+		out = append(out, g)
+	}
+	return out, nil
+}

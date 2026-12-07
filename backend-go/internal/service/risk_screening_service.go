@@ -87,6 +87,7 @@ func NewRiskScreeningService(
 // ProcessUtterance evaluates an incoming call utterance against the validated Risk State Machine.
 // Zero raw call audio is ever persisted to S3.
 func (s *RiskScreeningService) ProcessUtterance(ctx context.Context, input UtteranceInput) (*UtteranceOutcome, error) {
+	started := time.Now()
 	durationSec := input.DurationSec
 	if durationSec <= 0 {
 		durationSec = 10
@@ -196,6 +197,11 @@ func (s *RiskScreeningService) ProcessUtterance(ctx context.Context, input Utter
 				CreatedAt:  now,
 			})
 		}
+	}
+
+	elapsedMs := time.Since(started).Milliseconds()
+	if elapsedMs > call.InterventionLatencyMs {
+		call.InterventionLatencyMs = elapsedMs
 	}
 
 	updated, err := s.callRepo.Update(ctx, *call)

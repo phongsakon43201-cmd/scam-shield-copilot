@@ -21,6 +21,9 @@ type PhoneBindingRepository interface {
 
 	// UnbindPhone removes a phone binding owned by the given Guardian household.
 	UnbindPhone(ctx context.Context, guardianID, phoneE164 string) error
+
+	// ListAllGuardianIDs returns all distinct Guardian IDs that have registered phones.
+	ListAllGuardianIDs(ctx context.Context) ([]string, error)
 }
 
 // CallerIDCache defines the Redis Cache-Aside contract mapping normalized E.164 caller_id -> guardian_id.
@@ -47,6 +50,7 @@ type ScreenedCallRepository interface {
 	Create(ctx context.Context, call domain.ScreenedCall) (*domain.ScreenedCall, error)
 	GetByID(ctx context.Context, callID string) (*domain.ScreenedCall, error)
 	Update(ctx context.Context, call domain.ScreenedCall) (*domain.ScreenedCall, error)
+	ListAll(ctx context.Context) ([]domain.ScreenedCall, error)
 }
 
 // AlertQueue defines the AWS SQS edge for async LINE Push alerts.
@@ -100,4 +104,5 @@ type StripeEventRepository interface {
 type GuardianRepository interface {
 	MarkRealPaidConverted(ctx context.Context, guardianID string) error
 	IsRealPaidConverted(ctx context.Context, guardianID string) (bool, error)
+	ListAll(ctx context.Context) ([]domain.Guardian, error)
 }
