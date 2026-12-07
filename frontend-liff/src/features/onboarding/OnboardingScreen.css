@@ -1,0 +1,122 @@
+.onboarding-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.onboarding-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.onboarding-script-box {
+  margin: 0;
+  background-color: var(--bg);
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.onboarding-assurance {
+  margin: 0;
+  font-size: 14px;
+  color: var(--safe);
+  font-weight: 700;
+}
+
+.onboarding-notice {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.onboarding-notice.info {
+  background-color: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  color: var(--primary);
+}
+
+.onboarding-notice.success {
+  background-color: var(--safe-bg);
+  border: 1px solid var(--safe-border);
+  color: var(--safe);
+}
+
+.onboarding-notice.error {
+  background-color: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+}
+
+.onboarding-file-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.onboarding-file-input {
+  width: 100%;
+  min-height: var(--tap-min);
+  padding: 10px 12px;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-soft);
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.onboarding-file-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.onboarding-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background-color: rgba(15, 23, 42, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.onboarding-dialog {
+  width: 100%;
+  max-width: 420px;
+  background-color: var(--surface);
+  border: 2px solid var(--danger-border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.onboarding-dialog h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--danger);
+}
+
+.onboarding-dialog p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.onboarding-dialog-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
