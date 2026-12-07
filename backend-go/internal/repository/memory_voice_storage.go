@@ -1,7 +1,13 @@
 package repository
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -176,4 +182,67 @@ func (s *StubAISynthesizer) SynthesizeWarningMP3(_ context.Context, _ string, _ 
 		return nil, s.err
 	}
 	return []byte("ID3\x03\x00\x00\x00\x00\x00\x00stub-warning-mp3-bytes"), nil
+}
+
+// HTTPFastAPISynthesizer calls the Python FastAPI service (`POST /ai/voice-profile/synthesize`).
+type HTTPFastAPISynthesizer struct {
+	baseURL string
+	client  *http.Client
+}
+
+// NewHTTPFastAPISynthesizer creates an HTTP client adapter for FastAPI voice profile synthesis.
+func NewHTTPFastAPISynthesizer(baseURL string, client *http.Client) *HTTPFastAPISynthesizer {
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
+	return &HTTPFastAPISynthesizer{
+		baseURL: strings.TrimRight(baseURL, "/"),
+		client:  client,
+	}
+}
+
+// SynthesizeWarningMP3 calls FastAPI POST /ai/voice-profile/synthesize and decodes audio_mp3_base64.
+func (h *HTTPFastAPISynthesizer) SynthesizeWarningMP3(ctx context.Context, guardianID, sampleS3Key, warningText string) ([]byte, error) {
+	samplePayload := sampleS3Key
+	if strings.TrimSpace(samplePayload) == "" {
+		samplePayload = "transient-voice-sample"
+	}
+
+	bodyBytes, err := json.Marshal(map[string]any{
+		"guardian_id":     guardianID,
+		"consent_granted": true,
+		"sample_base64":   base64.StdEncoding.EncodeToString([]byte(samplePayload)),
+		"sample_s3_key":   sampleS3Key,
+		"warning_text":    warningText,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.baseURL+"/ai/voice-profile/synthesize", bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := h.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("fastapi voice-profile/synthesize returned status %d", resp.StatusCode)
+	}
+
+	var apiResp struct {
+		AudioMP3Base64 string `json:"audio_mp3_base64"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&apiResp); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(apiResp.AudioMP3Base64) == "" {
+		return nil, fmt.Errorf("fastapi voice-profile/synthesize returned empty audio_mp3_base64")
+	}
+	return base64.StdEncoding.DecodeString(apiResp.AudioMP3Base64)
 }

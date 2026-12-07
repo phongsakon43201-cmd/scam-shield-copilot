@@ -41,4 +41,7 @@ var (
 
 	// ErrInvalidStripeSignature indicates a missing or invalid Stripe webhook HMAC-SHA256 signature.
 	ErrInvalidStripeSignature = errors.New("invalid stripe webhook signature")
+
+	// ErrInvalidWebhookPayload indicates malformed JSON or missing required fields in a webhook payload.
+	ErrInvalidWebhookPayload = errors.New("invalid webhook payload")
 )

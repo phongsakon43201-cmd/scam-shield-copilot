@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // ErrCacheMiss signals that a key does not exist in Redis (e.g., redis.Nil).
@@ -54,4 +56,36 @@ func (r *RedisCallerIDAdapter) SetGuardianByCallerID(ctx context.Context, phoneE
 // DeleteCallerID invalidates caller_id in Redis.
 func (r *RedisCallerIDAdapter) DeleteCallerID(ctx context.Context, phoneE164 string) error {
 	return r.client.Del(ctx, CallerIDCacheKey(phoneE164))
+}
+
+// GoRedisStringClient adapts *redis.Client (go-redis/v9) to RedisStringClient.
+type GoRedisStringClient struct {
+	client *redis.Client
+}
+
+// NewGoRedisStringClient wraps a go-redis/v9 client.
+func NewGoRedisStringClient(client *redis.Client) *GoRedisStringClient {
+	return &GoRedisStringClient{client: client}
+}
+
+// Get retrieves a string key from Redis, mapping redis.Nil to ErrCacheMiss.
+func (g *GoRedisStringClient) Get(ctx context.Context, key string) (string, error) {
+	val, err := g.client.Get(ctx, key).Result()
+	if err != nil {
+		if errors.Is(err, redis.Nil) {
+			return "", ErrCacheMiss
+		}
+		return "", err
+	}
+	return val, nil
+}
+
+// Set writes a string key to Redis with TTL.
+func (g *GoRedisStringClient) Set(ctx context.Context, key string, value string, ttl time.Duration) error {
+	return g.client.Set(ctx, key, value, ttl).Err()
+}
+
+// Del deletes one or more keys from Redis.
+func (g *GoRedisStringClient) Del(ctx context.Context, keys ...string) error {
+	return g.client.Del(ctx, keys...).Err()
 }

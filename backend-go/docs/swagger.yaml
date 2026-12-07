@@ -1,0 +1,842 @@
+basePath: /
+definitions:
+  domain.CallStatus:
+    enum:
+    - IDLE
+    - ACTIVE
+    - GRACE
+    - ENDED
+    - REJECTED
+    type: string
+    x-enum-varnames:
+    - CallStatusIdle
+    - CallStatusActive
+    - CallStatusGrace
+    - CallStatusEnded
+    - CallStatusRejected
+  domain.RiskTier:
+    enum:
+    - LOW
+    - MEDIUM
+    - HIGH
+    - CRITICAL
+    type: string
+    x-enum-varnames:
+    - RiskTierLow
+    - RiskTierMedium
+    - RiskTierHigh
+    - RiskTierCritical
+  domain.ValidationSummary:
+    properties:
+      activation_rate:
+        type: number
+      false_positive_rate:
+        type: number
+      high_risk_hangup_rate:
+        type: number
+      p95_latency_ms:
+        type: integer
+      real_paid_wtp_rate:
+        type: number
+      total_households:
+        type: integer
+      total_screened_calls:
+        type: integer
+      window_days:
+        type: integer
+    type: object
+  handler.CallFeedbackRequest:
+    properties:
+      ended_by_senior_hangup:
+        example: true
+        type: boolean
+      false_positive:
+        example: false
+        type: boolean
+    type: object
+  handler.CallFeedbackResponse:
+    properties:
+      call_id:
+        example: call-123
+        type: string
+      ended_by_senior_hangup:
+        example: true
+        type: boolean
+      reported_false_positive:
+        example: false
+        type: boolean
+    type: object
+  handler.CreateVoiceProfileRequest:
+    properties:
+      consent_granted:
+        example: true
+        type: boolean
+      guardian_id:
+        example: guardian-123
+        type: string
+      sample_audio_base64:
+        example: UklGRg==
+        type: string
+      warning_text:
+        example: แม่ครับ วางสายก่อนนะครับ
+        type: string
+    type: object
+  handler.EraseVoiceProfileResponse:
+    properties:
+      guardian_id:
+        example: guardian-123
+        type: string
+      status:
+        example: erased
+        type: string
+    type: object
+  handler.ErrorResponse:
+    properties:
+      code:
+        example: INVALID_PHONE_NUMBER
+        type: string
+      error:
+        example: invalid phone number format
+        type: string
+    type: object
+  handler.HealthResponse:
+    properties:
+      service:
+        example: scam-shield-copilot-backend
+        type: string
+      status:
+        example: ok
+        type: string
+    type: object
+  handler.ListSeniorPhonesResponse:
+    properties:
+      count:
+        example: 1
+        type: integer
+      guardian_id:
+        example: guardian-123
+        type: string
+      max_phones:
+        example: 2
+        type: integer
+      phones:
+        items:
+          $ref: '#/definitions/handler.PhoneBindingResponse'
+        type: array
+    type: object
+  handler.PhoneBindingResponse:
+    properties:
+      created_at:
+        type: string
+      guardian_id:
+        example: guardian-123
+        type: string
+      id:
+        example: b8d19c16-7e10-4f9e-8d2e-9b2a7d9d1c2e
+        type: string
+      label:
+        example: mobile
+        type: string
+      phone_e164:
+        example: "+66812345678"
+        type: string
+      senior_name:
+        example: คุณแม่สมศรี
+        type: string
+    type: object
+  handler.RegisterSeniorPhoneRequest:
+    properties:
+      guardian_id:
+        example: guardian-123
+        type: string
+      label:
+        example: mobile
+        type: string
+      phone_number:
+        example: "0812345678"
+        type: string
+      senior_name:
+        example: คุณแม่สมศรี
+        type: string
+    type: object
+  handler.SIPCallUsageResponse:
+    properties:
+      call_id:
+        example: c8f1a2b3-...
+        type: string
+      duration_seconds:
+        example: 1550
+        type: integer
+      grace_used_seconds:
+        example: 50
+        type: integer
+      guardian_id:
+        example: guardian-123
+        type: string
+      quota_limit_seconds:
+        example: 1500
+        type: integer
+      quota_used_seconds:
+        example: 1550
+        type: integer
+      status:
+        example: GRACE
+        type: string
+    type: object
+  handler.SIPHangupRequest:
+    properties:
+      call_id:
+        example: c8f1a2b3-...
+        type: string
+      duration_seconds:
+        example: 180
+        type: integer
+    type: object
+  handler.SIPInboundRequest:
+    properties:
+      caller_id:
+        example: "0812345678"
+        type: string
+    type: object
+  handler.SIPInboundResponse:
+    properties:
+      billed_seconds:
+        example: 0
+        type: integer
+      call_id:
+        example: c8f1a2b3-...
+        type: string
+      caller_id:
+        example: "+66812345678"
+        type: string
+      guardian_id:
+        example: guardian-123
+        type: string
+      quota_limit_seconds:
+        example: 1500
+        type: integer
+      quota_used_seconds:
+        example: 0
+        type: integer
+      reason:
+        example: UNREGISTERED_CALLER_ID
+        type: string
+      status:
+        example: ACTIVE
+        type: string
+    type: object
+  handler.SIPUsageRequest:
+    properties:
+      call_id:
+        example: c8f1a2b3-...
+        type: string
+      delta_seconds:
+        example: 60
+        type: integer
+    type: object
+  handler.SIPUtteranceRequest:
+    properties:
+      call_id:
+        example: c8f1a2b3-...
+        type: string
+      duration_sec:
+        example: 10
+        type: integer
+      utterance:
+        example: ต้องโอนเงินไปตรวจสอบบัญชีปลอดภัยทันที
+        type: string
+    type: object
+  handler.VoiceProfileResponse:
+    properties:
+      consent_pdpa_26:
+        example: true
+        type: boolean
+      consent_recorded_at:
+        type: string
+      created_at:
+        type: string
+      guardian_id:
+        example: guardian-123
+        type: string
+      id:
+        example: vp-123
+        type: string
+      status:
+        example: READY
+        type: string
+      warning_mp3_key:
+        example: voice-profiles/guardian-123/warning.mp3
+        type: string
+    type: object
+  service.StripeWebhookResult:
+    properties:
+      credited_seconds:
+        example: 3600
+        type: integer
+      event_id:
+        example: evt_123
+        type: string
+      guardian_id:
+        example: guardian-123
+        type: string
+      new_limit_seconds:
+        example: 5100
+        type: integer
+      status:
+        example: credited
+        type: string
+    type: object
+  service.UtteranceOutcome:
+    properties:
+      call_id:
+        type: string
+      call_status:
+        $ref: '#/definitions/domain.CallStatus'
+      cooldown_remaining_sec:
+        type: integer
+      duration_seconds:
+        type: integer
+      guardian_id:
+        type: string
+      inject_audio:
+        type: boolean
+      masked_utterance:
+        type: string
+      matched_signals:
+        items:
+          type: string
+        type: array
+      quota_used_seconds:
+        type: integer
+      risk_score:
+        type: integer
+      risk_tier:
+        $ref: '#/definitions/domain.RiskTier'
+      voice_profile_audio_key:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: Real-time Thai phone scam screening co-pilot backend (5-layer Go Fiber
+    architecture).
+  title: Scam-Shield Co-Pilot API
+  version: 0.1.0
+paths:
+  /health:
+    get:
+      consumes:
+      - application/json
+      description: Returns service liveness status for load balancers and smoke tests
+      parameters:
+      - description: Optional request trace ID
+        in: header
+        name: X-Request-ID
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.HealthResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Service healthcheck
+      tags:
+      - Health
+  /v1/guardian/alerts/stream:
+    get:
+      consumes:
+      - application/json
+      description: Opens a Server-Sent Events (text/event-stream) connection scoped
+        strictly to the authenticated Guardian household (anti-IDOR).
+      parameters:
+      - description: Bearer JWT token (or _bn_token cookie)
+        in: header
+        name: Authorization
+        type: string
+      - description: Optional cap on streamed events before closing (useful for bounded
+          clients/tests)
+        in: query
+        name: max_events
+        type: integer
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: Server-Sent Events stream
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Subscribe to real-time Guardian SSE scam alerts
+      tags:
+      - Guardian
+  /v1/guardian/calls/{call_id}/feedback:
+    post:
+      consumes:
+      - application/json
+      description: Records whether the ProtectedSenior hung up after a high-risk warning
+        and whether the alert was a false positive. Enforces household ownership (anti-IDOR).
+      parameters:
+      - description: Bearer JWT token (or _bn_token cookie)
+        in: header
+        name: Authorization
+        type: string
+      - description: ScreenedCall ID
+        in: path
+        name: call_id
+        required: true
+        type: string
+      - description: Post-call outcome feedback
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.CallFeedbackRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.CallFeedbackResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Record Guardian feedback for a ScreenedCall
+      tags:
+      - Guardian
+  /v1/guardian/seniors/phones:
+    get:
+      consumes:
+      - application/json
+      description: Returns all E.164 phone numbers registered under the authenticated
+        Guardian's household (max 2).
+      parameters:
+      - description: Bearer JWT token (or _bn_token cookie)
+        in: header
+        name: Authorization
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.ListSeniorPhonesResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: List ProtectedSenior phone numbers for authenticated Guardian
+      tags:
+      - Guardian
+    post:
+      consumes:
+      - application/json
+      description: Normalizes a Thai or E.164 phone number, enforces max 2 numbers
+        per Guardian household and 1:1 global uniqueness, and populates Redis Cache-Aside
+        (caller_id -> guardian_id).
+      parameters:
+      - description: Bearer JWT token (or _bn_token cookie)
+        in: header
+        name: Authorization
+        type: string
+      - description: ProtectedSenior phone registration payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.RegisterSeniorPhoneRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/handler.PhoneBindingResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Register a ProtectedSenior phone number
+      tags:
+      - Guardian
+  /v1/guardian/voice-profile:
+    delete:
+      consumes:
+      - application/json
+      description: Permanently deletes the authenticated Guardian's VoiceProfile metadata,
+        Redis cache entry, and synthesized warning .mp3 from S3.
+      parameters:
+      - description: Bearer JWT token (or _bn_token cookie)
+        in: header
+        name: Authorization
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.EraseVoiceProfileResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Permanently erase Guardian VoiceProfile (PDPA Right to Erasure)
+      tags:
+      - VoiceProfile
+    post:
+      consumes:
+      - application/json
+      description: Requires explicit PDPA Section 26 consent, uploads the 30s voice
+        sample transiently to S3, synthesizes a warning .mp3 via FastAPI, and immediately
+        deletes the raw 30s sample from S3 on both success and failure.
+      parameters:
+      - description: Bearer JWT token (or _bn_token cookie)
+        in: header
+        name: Authorization
+        type: string
+      - description: PDPA consent and 30s voice sample payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.CreateVoiceProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/handler.VoiceProfileResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Create Guardian VoiceProfile with PDPA Section 26 consent
+      tags:
+      - VoiceProfile
+  /v1/sip/hangup:
+    post:
+      consumes:
+      - application/json
+      description: Finalizes an active or grace ScreenedCall, bills remaining real
+        seconds to the Guardian household FairUseQuota, and emits 80%/100% SQS LINE
+        alerts if crossed.
+      parameters:
+      - description: SIP hangup payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.SIPHangupRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.SIPCallUsageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: SIP call hangup and final quota accounting
+      tags:
+      - SIP
+  /v1/sip/inbound:
+    post:
+      consumes:
+      - application/json
+      description: Normalizes Caller ID to E.164, checks Redis Cache-Aside (caller_id
+        -> guardian_id) and household FairUseQuota (25 min/month). Rejects unregistered
+        callers or exhausted households immediately before GenSub with 0s billed.
+      parameters:
+      - description: Inbound SIP Caller ID payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.SIPInboundRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.SIPInboundResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/handler.SIPInboundResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.SIPInboundResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: SIP inbound call edge guard
+      tags:
+      - SIP
+  /v1/sip/usage:
+    post:
+      consumes:
+      - application/json
+      description: Bills real seconds to the Guardian household FairUseQuota, transitions
+        ACTIVE -> GRACE at 1500s (Soft-Cap Grace Finish up to +300s max, then ENDED),
+        and triggers one-time SQS LINE alerts at 80% and 100%.
+      parameters:
+      - description: Incremental call usage payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.SIPUsageRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.SIPCallUsageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Record mid-call ScreenedCall seconds
+      tags:
+      - SIP
+  /v1/sip/utterance:
+    post:
+      consumes:
+      - application/json
+      description: Scores a transcribed Thai utterance via FastAPI, updates the Risk
+        State Machine (LOW/MEDIUM/HIGH/CRITICAL), enforces 30s audio cooldown, broadcasts
+        SSE alerts to the owning Guardian, enqueues SQS LINE Push for HIGH/CRITICAL,
+        and bills call seconds without ever storing raw call audio in S3.
+      parameters:
+      - description: Real-time utterance payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.SIPUtteranceRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.UtteranceOutcome'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Evaluate real-time ScreenedCall utterance risk
+      tags:
+      - SIP
+  /v1/validation/summary:
+    get:
+      consumes:
+      - application/json
+      description: Returns aggregated PII-free 14-day validation telemetry (activation_rate,
+        p95_latency_ms, high_risk_hangup_rate, false_positive_rate, real_paid_wtp_rate,
+        total_households, total_screened_calls) with zero raw phone numbers, national
+        IDs, or raw audio.
+      parameters:
+      - description: Bearer JWT token (or _bn_token cookie)
+        in: header
+        name: Authorization
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.ValidationSummary'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Get 14-day B2C validation KPI summary
+      tags:
+      - Validation
+  /v1/webhooks/stripe:
+    post:
+      consumes:
+      - application/json
+      description: Verifies Stripe HMAC-SHA256 signature and records event.id uniquely
+        before crediting FairUseQuota (Plus 60-minute plan or minute top-up) and marking
+        the Guardian as RealPaidConverted. Duplicate deliveries return 200 without
+        double-crediting.
+      parameters:
+      - description: Stripe HMAC-SHA256 webhook signature
+        in: header
+        name: Stripe-Signature
+        required: true
+        type: string
+      - description: Stripe webhook JSON event payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.StripeWebhookResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Process Stripe billing webhook idempotently
+      tags:
+      - Billing
+securityDefinitions:
+  BearerAuth:
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

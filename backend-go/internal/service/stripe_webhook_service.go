@@ -133,10 +133,10 @@ func (s *StripeWebhookService) HandleWebhook(ctx context.Context, rawBody []byte
 
 	var evt stripeEventPayload
 	if err := json.Unmarshal(rawBody, &evt); err != nil {
-		return nil, fmt.Errorf("invalid stripe event json: %w", err)
+		return nil, fmt.Errorf("%w: invalid stripe event json: %v", domain.ErrInvalidWebhookPayload, err)
 	}
 	if strings.TrimSpace(evt.ID) == "" {
-		return nil, fmt.Errorf("missing stripe event id")
+		return nil, fmt.Errorf("%w: missing stripe event id", domain.ErrInvalidWebhookPayload)
 	}
 
 	guardianID := strings.TrimSpace(evt.Data.Object.Metadata.GuardianID)

@@ -3,7 +3,9 @@ package app
 import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/recover"
+	"github.com/gofiber/swagger"
 
+	_ "scam-shield-copilot/backend-go/docs"
 	"scam-shield-copilot/backend-go/internal/handler"
 	"scam-shield-copilot/backend-go/internal/infra/middleware"
 	"scam-shield-copilot/backend-go/internal/infra/sse"
@@ -137,8 +139,9 @@ func NewApp(cfg Config) *fiber.App {
 	})
 	fiberApp.Use(recover.New())
 
-	// Public healthcheck
+	// Public healthcheck & Swagger UI
 	fiberApp.Get("/health", healthHandler.HealthCheck)
+	fiberApp.Get("/swagger/*", swagger.HandlerDefault)
 
 	// v1 API
 	v1 := fiberApp.Group("/v1")

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -161,4 +162,50 @@ func TestStripeWebhook_IdempotentCreditAndConcurrentReplay(t *testing.T) {
 	if err != nil || !converted {
 		t.Fatalf("expected Guardian to be marked RealPaidConverted=true, got converted=%v err=%v", converted, err)
 	}
+}
+
+type failingStripeEventRepo struct{}
+
+func (f *failingStripeEventRepo) RecordOnce(_ context.Context, _, _, _ string) (bool, error) {
+	return false, errors.New("simulated database outage")
+}
+
+func TestStripeWebhook_ErrorStatusMapping(t *testing.T) {
+	t.Run("malformed json returns 400", func(t *testing.T) {
+		env := newStripeTestEnv()
+		badPayload := []byte(`{"id":`)
+		sig := service.SignStripeWebhookPayload(badPayload, testStripeWebhookSecret, time.Now().Unix())
+		req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/stripe", bytes.NewReader(badPayload))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Stripe-Signature", sig)
+		resp, err := env.app.Test(req, -1)
+		if err != nil {
+			t.Fatalf("request failed: %v", err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("expected 400 for malformed JSON, got %d", resp.StatusCode)
+		}
+	})
+
+	t.Run("repository error returns 500", func(t *testing.T) {
+		fiberApp := app.NewApp(app.Config{
+			JWTSecret:           testJWTSecret,
+			StripeWebhookSecret: testStripeWebhookSecret,
+			StripeEventRepo:     &failingStripeEventRepo{},
+		})
+		payload := []byte(`{"id":"evt_repo_err_1","type":"checkout.session.completed"}`)
+		sig := service.SignStripeWebhookPayload(payload, testStripeWebhookSecret, time.Now().Unix())
+		req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/stripe", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Stripe-Signature", sig)
+		resp, err := fiberApp.Test(req, -1)
+		if err != nil {
+			t.Fatalf("request failed: %v", err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusInternalServerError {
+			t.Fatalf("expected 500 for repository error, got %d", resp.StatusCode)
+		}
+	})
 }

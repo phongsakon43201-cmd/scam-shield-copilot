@@ -47,9 +47,15 @@ func (h *StripeWebhookHandler) HandleStripeWebhook(c *fiber.Ctx) error {
 				Code:  "INVALID_STRIPE_SIGNATURE",
 			})
 		}
-		return c.Status(fiber.StatusBadRequest).JSON(ErrorResponse{
+		if errors.Is(err, domain.ErrInvalidWebhookPayload) {
+			return c.Status(fiber.StatusBadRequest).JSON(ErrorResponse{
+				Error: err.Error(),
+				Code:  "INVALID_WEBHOOK_PAYLOAD",
+			})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(ErrorResponse{
 			Error: err.Error(),
-			Code:  "INVALID_WEBHOOK_PAYLOAD",
+			Code:  "WEBHOOK_PROCESSING_FAILED",
 		})
 	}
 

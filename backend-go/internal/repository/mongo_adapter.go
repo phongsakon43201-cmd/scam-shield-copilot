@@ -6,6 +6,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
 	"scam-shield-copilot/backend-go/internal/domain"
 )
 
@@ -87,4 +90,87 @@ func (a *MongoPhoneBindingAdapter) UnbindPhone(ctx context.Context, guardianID, 
 // ListAllGuardianIDs returns all distinct Guardian IDs in MongoDB.
 func (a *MongoPhoneBindingAdapter) ListAllGuardianIDs(ctx context.Context) ([]string, error) {
 	return a.store.DistinctGuardianIDs(ctx)
+}
+
+// MongoDriverPhoneStore adapts a *mongo.Collection to MongoPhoneStore.
+type MongoDriverPhoneStore struct {
+	coll *mongo.Collection
+}
+
+// NewMongoDriverPhoneStore wraps a MongoDB collection and ensures the unique phone_e164 index.
+func NewMongoDriverPhoneStore(ctx context.Context, coll *mongo.Collection) (*MongoDriverPhoneStore, error) {
+	idxModel := mongo.IndexModel{
+		Keys:    bson.D{{Key: "phone_e164", Value: 1}},
+		Options: options.Index().SetUnique(true),
+	}
+	if _, err := coll.Indexes().CreateOne(ctx, idxModel); err != nil {
+		return nil, err
+	}
+	return &MongoDriverPhoneStore{coll: coll}, nil
+}
+
+// CountByGuardian counts PhoneBindings for a Guardian in MongoDB.
+func (m *MongoDriverPhoneStore) CountByGuardian(ctx context.Context, guardianID string) (int64, error) {
+	return m.coll.CountDocuments(ctx, bson.M{"guardian_id": guardianID})
+}
+
+// InsertOne inserts a PhoneBinding document, mapping duplicate key errors to ErrDuplicateKey.
+func (m *MongoDriverPhoneStore) InsertOne(ctx context.Context, binding domain.PhoneBinding) error {
+	_, err := m.coll.InsertOne(ctx, binding)
+	if mongo.IsDuplicateKeyError(err) {
+		return ErrDuplicateKey
+	}
+	return err
+}
+
+// FindByGuardian returns all PhoneBindings for a Guardian from MongoDB.
+func (m *MongoDriverPhoneStore) FindByGuardian(ctx context.Context, guardianID string) ([]domain.PhoneBinding, error) {
+	cur, err := m.coll.Find(ctx, bson.M{"guardian_id": guardianID})
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	var out []domain.PhoneBinding
+	if err := cur.All(ctx, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// FindOneByPhoneE164 looks up a PhoneBinding by normalized E.164 phone number.
+func (m *MongoDriverPhoneStore) FindOneByPhoneE164(ctx context.Context, phoneE164 string) (*domain.PhoneBinding, error) {
+	var binding domain.PhoneBinding
+	err := m.coll.FindOne(ctx, bson.M{"phone_e164": phoneE164}).Decode(&binding)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return nil, domain.ErrNotFound
+		}
+		return nil, err
+	}
+	return &binding, nil
+}
+
+// DeleteByGuardianAndPhone deletes a PhoneBinding owned by guardianID.
+func (m *MongoDriverPhoneStore) DeleteByGuardianAndPhone(ctx context.Context, guardianID, phoneE164 string) (int64, error) {
+	res, err := m.coll.DeleteOne(ctx, bson.M{"guardian_id": guardianID, "phone_e164": phoneE164})
+	if err != nil {
+		return 0, err
+	}
+	return res.DeletedCount, nil
+}
+
+// DistinctGuardianIDs returns all distinct guardian_id values in the collection.
+func (m *MongoDriverPhoneStore) DistinctGuardianIDs(ctx context.Context) ([]string, error) {
+	raw, err := m.coll.Distinct(ctx, "guardian_id", bson.M{})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(raw))
+	for _, v := range raw {
+		if s, ok := v.(string); ok && s != "" {
+			out = append(out, s)
+		}
+	}
+	return out, nil
 }

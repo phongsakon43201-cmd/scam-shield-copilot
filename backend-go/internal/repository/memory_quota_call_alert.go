@@ -115,6 +115,19 @@ func NewMemoryScreenedCallRepository() *MemoryScreenedCallRepository {
 	}
 }
 
+func cloneScreenedCall(c domain.ScreenedCall) domain.ScreenedCall {
+	cp := c
+	if len(c.MaskedTranscripts) > 0 {
+		cp.MaskedTranscripts = make([]string, len(c.MaskedTranscripts))
+		copy(cp.MaskedTranscripts, c.MaskedTranscripts)
+	}
+	if c.EndedAt != nil {
+		ended := *c.EndedAt
+		cp.EndedAt = &ended
+	}
+	return cp
+}
+
 // Create inserts a new ScreenedCall.
 func (r *MemoryScreenedCallRepository) Create(_ context.Context, call domain.ScreenedCall) (*domain.ScreenedCall, error) {
 	r.mu.Lock()
@@ -126,8 +139,9 @@ func (r *MemoryScreenedCallRepository) Create(_ context.Context, call domain.Scr
 	if call.StartedAt.IsZero() {
 		call.StartedAt = time.Now().UTC()
 	}
-	r.calls[call.ID] = call
-	cp := call
+	stored := cloneScreenedCall(call)
+	r.calls[call.ID] = stored
+	cp := cloneScreenedCall(stored)
 	return &cp, nil
 }
 
@@ -140,7 +154,7 @@ func (r *MemoryScreenedCallRepository) GetByID(_ context.Context, callID string)
 	if !ok {
 		return nil, domain.ErrNotFound
 	}
-	cp := c
+	cp := cloneScreenedCall(c)
 	return &cp, nil
 }
 
@@ -152,8 +166,9 @@ func (r *MemoryScreenedCallRepository) Update(_ context.Context, call domain.Scr
 	if _, ok := r.calls[call.ID]; !ok {
 		return nil, domain.ErrNotFound
 	}
-	r.calls[call.ID] = call
-	cp := call
+	stored := cloneScreenedCall(call)
+	r.calls[call.ID] = stored
+	cp := cloneScreenedCall(stored)
 	return &cp, nil
 }
 
@@ -164,7 +179,7 @@ func (r *MemoryScreenedCallRepository) ListAll(_ context.Context) ([]domain.Scre
 
 	out := make([]domain.ScreenedCall, 0, len(r.calls))
 	for _, c := range r.calls {
-		out = append(out, c)
+		out = append(out, cloneScreenedCall(c))
 	}
 	return out, nil
 }
