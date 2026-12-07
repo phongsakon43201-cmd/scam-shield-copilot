@@ -44,4 +44,16 @@ var (
 
 	// ErrInvalidWebhookPayload indicates malformed JSON or missing required fields in a webhook payload.
 	ErrInvalidWebhookPayload = errors.New("invalid webhook payload")
+
+	// ErrOTPCooldown indicates an OTP was recently requested and the resend cooldown is still active.
+	ErrOTPCooldown = errors.New("otp resend cooldown active")
+
+	// ErrOTPInvalidOrExpired indicates the OTP code is incorrect, missing, or expired.
+	ErrOTPInvalidOrExpired = errors.New("otp is invalid or expired")
+
+	// ErrOTPMaxAttempts indicates the OTP challenge has been locked after reaching maximum failed attempts.
+	ErrOTPMaxAttempts = errors.New("otp maximum verification attempts exceeded")
+
+	// ErrInvalidBillingPlan indicates an unsupported billing checkout plan was requested.
+	ErrInvalidBillingPlan = errors.New("invalid billing plan")
 )

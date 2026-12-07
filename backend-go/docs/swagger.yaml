@@ -14,6 +14,23 @@ definitions:
     - CallStatusGrace
     - CallStatusEnded
     - CallStatusRejected
+  domain.Guardian:
+    properties:
+      created_at:
+        type: string
+      display_name:
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      line_user_id:
+        type: string
+      phone_e164:
+        type: string
+      real_paid_converted:
+        type: boolean
+    type: object
   domain.RiskTier:
     enum:
     - LOW
@@ -44,6 +61,12 @@ definitions:
         type: integer
       window_days:
         type: integer
+    type: object
+  handler.BillingCheckoutRequest:
+    properties:
+      plan:
+        example: plus_60
+        type: string
     type: object
   handler.CallFeedbackRequest:
     properties:
@@ -123,6 +146,33 @@ definitions:
         items:
           $ref: '#/definitions/handler.PhoneBindingResponse'
         type: array
+    type: object
+  handler.OTPErrorResponse:
+    properties:
+      error_code:
+        example: OTP_COOLDOWN
+        type: string
+      message:
+        example: please wait 45 seconds before requesting another OTP
+        type: string
+      retry_after_sec:
+        example: 45
+        type: integer
+    type: object
+  handler.OTPRequestPayload:
+    properties:
+      phone:
+        example: "0812345678"
+        type: string
+    type: object
+  handler.OTPVerifyPayload:
+    properties:
+      otp:
+        example: "123456"
+        type: string
+      phone:
+        example: "0812345678"
+        type: string
     type: object
   handler.PhoneBindingResponse:
     properties:
@@ -268,6 +318,69 @@ definitions:
         example: voice-profiles/guardian-123/warning.mp3
         type: string
     type: object
+  service.BillingCheckoutResult:
+    properties:
+      checkout_url:
+        example: https://checkout.stripe.com/c/pay/cs_dev_plus_60_000001
+        type: string
+      plan:
+        example: plus_60
+        type: string
+      session_id:
+        example: cs_dev_plus_60_000001
+        type: string
+    type: object
+  service.GuardianQuotaSummary:
+    properties:
+      grace_max_seconds:
+        example: 300
+        type: integer
+      guardian_id:
+        example: guardian-123
+        type: string
+      in_grace_eligible:
+        example: true
+        type: boolean
+      limit_minutes:
+        example: 25
+        type: number
+      limit_seconds:
+        example: 1500
+        type: integer
+      month_key:
+        example: 2026-12
+        type: string
+      percent_used:
+        example: 80
+        type: number
+      plan_tier:
+        example: free
+        type: string
+      used_minutes:
+        example: 20
+        type: number
+      used_seconds:
+        example: 1200
+        type: integer
+    type: object
+  service.RequestOTPResult:
+    properties:
+      cooldown_sec:
+        example: 60
+        type: integer
+      dev_otp:
+        example: "123456"
+        type: string
+      expires_in_sec:
+        example: 300
+        type: integer
+      phone_e164:
+        example: "+66812345678"
+        type: string
+      status:
+        example: sent
+        type: string
+    type: object
   service.StripeWebhookResult:
     properties:
       credited_seconds:
@@ -315,6 +428,14 @@ definitions:
       voice_profile_audio_key:
         type: string
     type: object
+  service.VerifyOTPResult:
+    properties:
+      guardian:
+        $ref: '#/definitions/domain.Guardian'
+      token:
+        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        type: string
+    type: object
 info:
   contact: {}
   description: Real-time Thai phone scam screening co-pilot backend (5-layer Go Fiber
@@ -346,6 +467,125 @@ paths:
       summary: Service healthcheck
       tags:
       - Health
+  /v1/auth/otp/request:
+    post:
+      consumes:
+      - application/json
+      description: Normalizes a Thai or E.164 phone number, issues a 6-digit OTP with
+        5-minute TTL, and enforces a 60-second resend cooldown per phone.
+      parameters:
+      - description: Phone number for OTP delivery
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.OTPRequestPayload'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.RequestOTPResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.OTPErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/handler.OTPErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.OTPErrorResponse'
+      summary: Request a 6-digit phone OTP for Guardian login
+      tags:
+      - Auth
+  /v1/auth/otp/verify:
+    post:
+      consumes:
+      - application/json
+      description: Verifies the OTP using constant-time comparison with max 5 failed
+        attempts per challenge. On success, creates/loads the Guardian, signs an HS256
+        JWT, sets HTTP-only SameSite=Lax cookie _bn_token (MaxAge=86400), and returns
+        { token, guardian }.
+      parameters:
+      - description: Phone number and 6-digit OTP code
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.OTPVerifyPayload'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.VerifyOTPResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.OTPErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.OTPErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/handler.OTPErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.OTPErrorResponse'
+      summary: Verify a 6-digit phone OTP and issue Guardian session JWT + cookie
+      tags:
+      - Auth
+  /v1/billing/checkout:
+    post:
+      consumes:
+      - application/json
+      description: 'Creates a Stripe Checkout session for the authenticated Guardian
+        (default plan: plus_60) with FRONTEND_ORIGIN ?checkout=success and ?checkout=cancel
+        return URLs.'
+      parameters:
+      - description: Bearer JWT token (or _bn_token cookie)
+        in: header
+        name: Authorization
+        type: string
+      - description: Plan selection (defaults to plus_60)
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/handler.BillingCheckoutRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.BillingCheckoutResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Create a Stripe Checkout session for Plus upgrade or minute top-up
+      tags:
+      - Billing
   /v1/guardian/alerts/stream:
     get:
       consumes:
@@ -430,6 +670,38 @@ paths:
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
       summary: Record Guardian feedback for a ScreenedCall
+      tags:
+      - Guardian
+  /v1/guardian/quota:
+    get:
+      description: Returns the authenticated Guardian's current monthly FairUseQuota
+        usage, 25-minute limit, +5-minute Soft-Cap Grace Finish eligibility, and plan
+        tier (creating the default 1500s quota if absent).
+      parameters:
+      - description: Bearer JWT token (or _bn_token cookie)
+        in: header
+        name: Authorization
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.GuardianQuotaSummary'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Get monthly FairUseQuota summary for authenticated Guardian
       tags:
       - Guardian
   /v1/guardian/seniors/phones:

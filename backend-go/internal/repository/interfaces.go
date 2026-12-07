@@ -102,7 +102,40 @@ type StripeEventRepository interface {
 
 // GuardianRepository stores Guardian conversion and profile metadata.
 type GuardianRepository interface {
+	GetOrCreateByPhone(ctx context.Context, phoneE164 string) (*domain.Guardian, error)
+	GetByID(ctx context.Context, guardianID string) (*domain.Guardian, error)
 	MarkRealPaidConverted(ctx context.Context, guardianID string) error
 	IsRealPaidConverted(ctx context.Context, guardianID string) (bool, error)
 	ListAll(ctx context.Context) ([]domain.Guardian, error)
+}
+
+// OTPRepository stores active phone OTP challenges with TTL and attempt tracking.
+type OTPRepository interface {
+	Get(ctx context.Context, phoneE164 string) (*domain.OTPChallenge, error)
+	Save(ctx context.Context, challenge domain.OTPChallenge) error
+	Delete(ctx context.Context, phoneE164 string) error
+}
+
+// OTPSender delivers 6-digit OTP codes to a Guardian's phone number (SMS gateway or dev stub).
+type OTPSender interface {
+	SendOTP(ctx context.Context, phoneE164, code string) error
+}
+
+// CheckoutSessionInput carries parameters for creating a Stripe Checkout session.
+type CheckoutSessionInput struct {
+	GuardianID string
+	Plan       string
+	SuccessURL string
+	CancelURL  string
+}
+
+// CheckoutSessionOutput holds the created Checkout session identifier and redirect URL.
+type CheckoutSessionOutput struct {
+	SessionID   string
+	CheckoutURL string
+}
+
+// CheckoutSessionCreator abstracts Stripe Checkout session creation for Plus upgrades and top-ups.
+type CheckoutSessionCreator interface {
+	CreateCheckoutSession(ctx context.Context, input CheckoutSessionInput) (*CheckoutSessionOutput, error)
 }

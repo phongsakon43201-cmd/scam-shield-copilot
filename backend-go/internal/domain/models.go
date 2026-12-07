@@ -6,6 +6,7 @@ import "time"
 // (ubiquitous language: avoid "user" or "account").
 type Guardian struct {
 	ID                string    `json:"id" bson:"_id"`
+	PhoneE164         string    `json:"phone_e164,omitempty" bson:"phone_e164,omitempty"`
 	DisplayName       string    `json:"display_name" bson:"display_name"`
 	Email             string    `json:"email,omitempty" bson:"email,omitempty"`
 	LineUserID        string    `json:"line_user_id,omitempty" bson:"line_user_id,omitempty"`
@@ -165,4 +166,22 @@ type VoiceProfile struct {
 	Status            string     `json:"status" bson:"status"`
 	CreatedAt         time.Time  `json:"created_at" bson:"created_at"`
 	DeletedAt         *time.Time `json:"deleted_at,omitempty" bson:"deleted_at,omitempty"`
+}
+
+// OTP authentication guardrail constants.
+const (
+	DefaultOTPTTL         = 5 * time.Minute
+	DefaultOTPCooldown    = 60 * time.Second
+	DefaultOTPMaxAttempts = 5
+)
+
+// OTPChallenge represents an active 6-digit phone OTP challenge for Guardian sign-in.
+type OTPChallenge struct {
+	PhoneE164       string    `json:"phone_e164"`
+	Code            string    `json:"code"`
+	SentAt          time.Time `json:"sent_at"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	ResendAllowedAt time.Time `json:"resend_allowed_at"`
+	FailedAttempts  int       `json:"failed_attempts"`
+	Locked          bool      `json:"locked"`
 }
