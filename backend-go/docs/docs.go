@@ -225,6 +225,56 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/billing/dev-checkout": {
+            "get": {
+                "description": "Applies one development Plus quota upgrade per Guardian and month, then redirects to the quota tab. This route returns 404 when Stripe or a non-development checkout creator is configured.",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "Billing"
+                ],
+                "summary": "Complete a development-only Plus checkout",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Guardian identifier",
+                        "name": "guardian_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Use cancel to return without applying an upgrade",
+                        "name": "action",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "302": {
+                        "description": "Redirects to the quota tab with checkout status"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/guardian/alerts/stream": {
             "get": {
                 "description": "Opens a Server-Sent Events (text/event-stream) connection scoped strictly to the authenticated Guardian household (anti-IDOR).",

@@ -167,6 +167,10 @@ func NewApp(cfg Config) *fiber.App {
 			checkoutCreator = repository.NewDevCheckoutSessionCreator()
 		}
 	}
+	devCheckoutEnabled := strings.TrimSpace(cfg.StripeSecretKey) == ""
+	if _, isDevCheckoutCreator := checkoutCreator.(*repository.DevCheckoutSessionCreator); !isDevCheckoutCreator {
+		devCheckoutEnabled = false
+	}
 
 	phoneService := service.NewGuardianPhoneService(phoneRepo, callerCache)
 	sipService := service.NewSIPQuotaService(phoneService, quotaRepo, callRepo, alertQueue)
@@ -184,7 +188,7 @@ func NewApp(cfg Config) *fiber.App {
 	stripeService := service.NewStripeWebhookService(stripeSecret, stripeEventRepo, quotaRepo, guardianRepo)
 	telemetryService := service.NewValidationTelemetryService(phoneRepo, callRepo, guardianRepo)
 	authOTPService := service.NewAuthOTPService(otpRepo, otpSender, guardianRepo, cfg.JWTSecret, exposeDevOTP, cfg.NowFn)
-	quotaBillingService := service.NewQuotaBillingService(quotaRepo, guardianRepo, checkoutCreator, frontendOrigin, cfg.NowFn)
+	quotaBillingService := service.NewQuotaBillingService(quotaRepo, guardianRepo, stripeEventRepo, checkoutCreator, frontendOrigin, cfg.NowFn)
 
 	healthHandler := handler.NewHealthHandler()
 	phoneHandler := handler.NewGuardianPhoneHandler(phoneService)
@@ -194,7 +198,7 @@ func NewApp(cfg Config) *fiber.App {
 	stripeHandler := handler.NewStripeWebhookHandler(stripeService)
 	telemetryHandler := handler.NewValidationTelemetryHandler(telemetryService)
 	authOTPHandler := handler.NewAuthOTPHandler(authOTPService)
-	quotaBillingHandler := handler.NewQuotaBillingHandler(quotaBillingService)
+	quotaBillingHandler := handler.NewQuotaBillingHandler(quotaBillingService, devCheckoutEnabled)
 
 	fiberApp := fiber.New(fiber.Config{
 		AppName: "Scam-Shield Co-Pilot Backend",
@@ -228,6 +232,7 @@ func NewApp(cfg Config) *fiber.App {
 
 	// Stripe payment webhook (HMAC-SHA256 verified + event.id idempotent)
 	v1.Post("/webhooks/stripe", stripeHandler.HandleStripeWebhook)
+	v1.Get("/billing/dev-checkout", quotaBillingHandler.DevCheckout)
 
 	// Authenticated Guardian API (anti-IDOR via jwtmid)
 	jwtMiddleware := middleware.NewJWTMiddleware(cfg.JWTSecret)

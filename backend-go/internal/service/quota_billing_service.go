@@ -35,6 +35,7 @@ type BillingCheckoutResult struct {
 type QuotaBillingService struct {
 	quotaRepo       repository.FairUseQuotaRepository
 	guardianRepo    repository.GuardianRepository
+	stripeEventRepo repository.StripeEventRepository
 	checkoutCreator repository.CheckoutSessionCreator
 	frontendOrigin  string
 	nowFn           func() time.Time
@@ -44,6 +45,7 @@ type QuotaBillingService struct {
 func NewQuotaBillingService(
 	quotaRepo repository.FairUseQuotaRepository,
 	guardianRepo repository.GuardianRepository,
+	stripeEventRepo repository.StripeEventRepository,
 	checkoutCreator repository.CheckoutSessionCreator,
 	frontendOrigin string,
 	nowFn func() time.Time,
@@ -54,10 +56,36 @@ func NewQuotaBillingService(
 	return &QuotaBillingService{
 		quotaRepo:       quotaRepo,
 		guardianRepo:    guardianRepo,
+		stripeEventRepo: stripeEventRepo,
 		checkoutCreator: checkoutCreator,
 		frontendOrigin:  strings.TrimRight(strings.TrimSpace(frontendOrigin), "/"),
 		nowFn:           nowFn,
 	}
+}
+
+// FrontendOrigin returns the configured frontend origin used for billing redirects.
+func (s *QuotaBillingService) FrontendOrigin() string {
+	return s.frontendOrigin
+}
+
+// CompleteDevCheckout applies one development Plus upgrade per Guardian and month.
+func (s *QuotaBillingService) CompleteDevCheckout(ctx context.Context, guardianID string) error {
+	guardianID = strings.TrimSpace(guardianID)
+	if guardianID == "" {
+		return domain.ErrUnauthorized
+	}
+
+	monthKey := s.nowFn().Format("2006-01")
+	inserted, err := s.stripeEventRepo.RecordOnce(ctx, "dev-checkout:"+guardianID+":"+monthKey, "dev.checkout.completed", guardianID)
+	if err != nil {
+		return err
+	}
+	if !inserted {
+		return nil
+	}
+
+	_, err = s.quotaRepo.CreditSeconds(ctx, guardianID, monthKey, PlusPlanCreditSeconds)
+	return err
 }
 
 // GetGuardianQuota returns the Guardian's current monthly FairUseQuota summary

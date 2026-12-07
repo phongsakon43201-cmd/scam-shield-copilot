@@ -586,6 +586,41 @@ paths:
       summary: Create a Stripe Checkout session for Plus upgrade or minute top-up
       tags:
       - Billing
+  /v1/billing/dev-checkout:
+    get:
+      description: Applies one development Plus quota upgrade per Guardian and month,
+        then redirects to the quota tab. This route returns 404 when Stripe or a non-development
+        checkout creator is configured.
+      parameters:
+      - description: Guardian identifier
+        in: query
+        name: guardian_id
+        required: true
+        type: string
+      - description: Use cancel to return without applying an upgrade
+        in: query
+        name: action
+        type: string
+      produces:
+      - text/plain
+      responses:
+        "302":
+          description: Redirects to the quota tab with checkout status
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Complete a development-only Plus checkout
+      tags:
+      - Billing
   /v1/guardian/alerts/stream:
     get:
       consumes:

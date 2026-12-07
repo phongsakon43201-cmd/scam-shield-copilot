@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/gofiber/fiber/v2"
 
@@ -17,12 +18,49 @@ type BillingCheckoutRequest struct {
 
 // QuotaBillingHandler exposes HTTP endpoints for Guardian FairUseQuota summary and Stripe Checkout.
 type QuotaBillingHandler struct {
-	svc *service.QuotaBillingService
+	svc                *service.QuotaBillingService
+	devCheckoutEnabled bool
 }
 
 // NewQuotaBillingHandler constructs a QuotaBillingHandler.
-func NewQuotaBillingHandler(svc *service.QuotaBillingService) *QuotaBillingHandler {
-	return &QuotaBillingHandler{svc: svc}
+func NewQuotaBillingHandler(svc *service.QuotaBillingService, devCheckoutEnabled bool) *QuotaBillingHandler {
+	return &QuotaBillingHandler{svc: svc, devCheckoutEnabled: devCheckoutEnabled}
+}
+
+// DevCheckout handles GET /v1/billing/dev-checkout.
+//
+// @Summary      Complete a development-only Plus checkout
+// @Description  Applies one development Plus quota upgrade per Guardian and month, then redirects to the quota tab. This route returns 404 when Stripe or a non-development checkout creator is configured.
+// @Tags         Billing
+// @Produce      plain
+// @Param        guardian_id  query     string  true   "Guardian identifier"
+// @Param        action       query     string  false  "Use cancel to return without applying an upgrade"
+// @Success      302           "Redirects to the quota tab with checkout status"
+// @Failure      400           {object}  ErrorResponse
+// @Failure      404           {object}  ErrorResponse
+// @Failure      500           {object}  ErrorResponse
+// @Router       /v1/billing/dev-checkout [get]
+func (h *QuotaBillingHandler) DevCheckout(c *fiber.Ctx) error {
+	if !h.devCheckoutEnabled {
+		return c.SendStatus(fiber.StatusNotFound)
+	}
+
+	guardianID := strings.TrimSpace(c.Query("guardian_id"))
+	if guardianID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(ErrorResponse{
+			Error: "guardian_id is required",
+			Code:  "INVALID_REQUEST",
+		})
+	}
+
+	status := "success"
+	if c.Query("action") == "cancel" {
+		status = "cancel"
+	} else if err := h.svc.CompleteDevCheckout(c.UserContext(), guardianID); err != nil {
+		return mapDomainError(c, err)
+	}
+
+	return c.Redirect(h.svc.FrontendOrigin()+"/?tab=quota&checkout="+status, fiber.StatusFound)
 }
 
 // GetQuota handles GET /v1/guardian/quota.
