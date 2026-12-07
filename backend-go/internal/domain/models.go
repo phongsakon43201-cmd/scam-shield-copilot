@@ -33,6 +33,14 @@ type PhoneBinding struct {
 	CreatedAt  time.Time `json:"created_at" bson:"created_at"`
 }
 
+// FairUseQuota constants for the B2C MVP plan.
+const (
+	DefaultFairUseLimitSeconds = 1500 // 25 minutes/month per Guardian household
+	DefaultGraceMaxSeconds     = 300  // +5 minutes Soft-Cap Grace Finish mid-call
+	QuotaAlert80ThresholdSec   = 1200 // 80% = 20 minutes
+	QuotaAlert100ThresholdSec  = 1500 // 100% = 25 minutes
+)
+
 // FairUseQuota tracks the monthly screening allowance for a Guardian household
 // (default 25 minutes = 1500 seconds/month, plus up to 5 minutes = 300 seconds Soft-Cap Grace Finish).
 type FairUseQuota struct {
@@ -44,6 +52,28 @@ type FairUseQuota struct {
 	Alert80Sent     bool      `json:"alert_80_sent" bson:"alert_80_sent"`
 	Alert100Sent    bool      `json:"alert_100_sent" bson:"alert_100_sent"`
 	UpdatedAt       time.Time `json:"updated_at" bson:"updated_at"`
+}
+
+// AlertEventType enumerates SQS LINE Push notification event types.
+type AlertEventType string
+
+const (
+	AlertTypeQuota80      AlertEventType = "QUOTA_80_PERCENT"
+	AlertTypeQuota100     AlertEventType = "QUOTA_100_PERCENT"
+	AlertTypeHighRisk     AlertEventType = "HIGH_RISK_SCAM"
+	AlertTypeCriticalRisk AlertEventType = "CRITICAL_RISK_SCAM"
+)
+
+// AlertMessage represents an async LINE Push alert enqueued to AWS SQS.
+type AlertMessage struct {
+	Type         AlertEventType `json:"type"`
+	GuardianID   string         `json:"guardian_id"`
+	CallID       string         `json:"call_id,omitempty"`
+	Message      string         `json:"message"`
+	UpgradeCTA   string         `json:"upgrade_cta,omitempty"`
+	UsedSeconds  int            `json:"used_seconds,omitempty"`
+	LimitSeconds int            `json:"limit_seconds,omitempty"`
+	CreatedAt    time.Time      `json:"created_at"`
 }
 
 // RiskTier represents the real-time scam risk classification tier.
@@ -69,16 +99,18 @@ const (
 
 // ScreenedCall represents a Trigger-Only call routed through the SIP 3-Way Call Bridge.
 type ScreenedCall struct {
-	ID              string     `json:"id" bson:"_id"`
-	GuardianID      string     `json:"guardian_id" bson:"guardian_id"`
-	CallerID        string     `json:"caller_id" bson:"caller_id"`
-	Status          CallStatus `json:"status" bson:"status"`
-	RiskScore       int        `json:"risk_score" bson:"risk_score"`
-	RiskTier        RiskTier   `json:"risk_tier" bson:"risk_tier"`
-	AudioInjections int        `json:"audio_injections" bson:"audio_injections"`
-	DurationSeconds int        `json:"duration_seconds" bson:"duration_seconds"`
-	StartedAt       time.Time  `json:"started_at" bson:"started_at"`
-	EndedAt         *time.Time `json:"ended_at,omitempty" bson:"ended_at,omitempty"`
+	ID               string     `json:"id" bson:"_id"`
+	GuardianID       string     `json:"guardian_id" bson:"guardian_id"`
+	CallerID         string     `json:"caller_id" bson:"caller_id"`
+	Status           CallStatus `json:"status" bson:"status"`
+	RiskScore        int        `json:"risk_score" bson:"risk_score"`
+	RiskTier         RiskTier   `json:"risk_tier" bson:"risk_tier"`
+	AudioInjections  int        `json:"audio_injections" bson:"audio_injections"`
+	DurationSeconds  int        `json:"duration_seconds" bson:"duration_seconds"`
+	GraceUsedSeconds int        `json:"grace_used_seconds" bson:"grace_used_seconds"`
+	RejectReason     string     `json:"reject_reason,omitempty" bson:"reject_reason,omitempty"`
+	StartedAt        time.Time  `json:"started_at" bson:"started_at"`
+	EndedAt          *time.Time `json:"ended_at,omitempty" bson:"ended_at,omitempty"`
 }
 
 // VoiceProfile represents a Guardian's PDPA Section 26 consented voice clone metadata

@@ -34,3 +34,48 @@ type CallerIDCache interface {
 	// DeleteCallerID invalidates a caller_id entry from the cache.
 	DeleteCallerID(ctx context.Context, phoneE164 string) error
 }
+
+// FairUseQuotaRepository manages monthly FairUseQuota state per Guardian household (Redis + MongoDB).
+type FairUseQuotaRepository interface {
+	GetOrCreate(ctx context.Context, guardianID, monthKey string) (*domain.FairUseQuota, error)
+	AddUsageSeconds(ctx context.Context, guardianID, monthKey string, deltaSec int) (quota *domain.FairUseQuota, crossed80 bool, crossed100 bool, err error)
+	CreditSeconds(ctx context.Context, guardianID, monthKey string, addSec int) (*domain.FairUseQuota, error)
+}
+
+// ScreenedCallRepository stores active and completed ScreenedCall sessions.
+type ScreenedCallRepository interface {
+	Create(ctx context.Context, call domain.ScreenedCall) (*domain.ScreenedCall, error)
+	GetByID(ctx context.Context, callID string) (*domain.ScreenedCall, error)
+	Update(ctx context.Context, call domain.ScreenedCall) (*domain.ScreenedCall, error)
+}
+
+// AlertQueue defines the AWS SQS edge for async LINE Push alerts.
+type AlertQueue interface {
+	EnqueueLINEAlert(ctx context.Context, msg domain.AlertMessage) error
+}
+
+// VoiceProfileRepository persists PDPA Section 26 VoiceProfile metadata.
+type VoiceProfileRepository interface {
+	Save(ctx context.Context, profile domain.VoiceProfile) (*domain.VoiceProfile, error)
+	GetByGuardian(ctx context.Context, guardianID string) (*domain.VoiceProfile, error)
+	DeleteByGuardian(ctx context.Context, guardianID string) error
+}
+
+// VoiceProfileCache caches guardian_id -> warning_mp3_key in Redis for fast playback lookups.
+type VoiceProfileCache interface {
+	GetWarningMP3Key(ctx context.Context, guardianID string) (string, bool, error)
+	SetWarningMP3Key(ctx context.Context, guardianID, mp3Key string, ttl time.Duration) error
+	DeleteVoiceProfile(ctx context.Context, guardianID string) error
+}
+
+// ObjectStorage abstracts AWS S3 operations for transient 30s samples and synthesized warning .mp3 files.
+type ObjectStorage interface {
+	PutObject(ctx context.Context, key string, data []byte, contentType string) error
+	DeleteObject(ctx context.Context, key string) error
+	Exists(ctx context.Context, key string) (bool, error)
+}
+
+// AISynthesizer abstracts the Python FastAPI voice synthesis client.
+type AISynthesizer interface {
+	SynthesizeWarningMP3(ctx context.Context, guardianID, sampleS3Key, warningText string) ([]byte, error)
+}

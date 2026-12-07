@@ -20,4 +20,22 @@ var (
 
 	// ErrNotFound indicates the requested domain entity does not exist.
 	ErrNotFound = errors.New("resource not found")
+
+	// ErrCallerIDUnregistered indicates an inbound SIP Caller ID is not bound to any Guardian household.
+	ErrCallerIDUnregistered = errors.New("caller id is not registered to any guardian household")
+
+	// ErrFairUseQuotaExhausted indicates the Guardian household has exhausted its monthly FairUseQuota.
+	ErrFairUseQuotaExhausted = errors.New("guardian household fair-use quota exhausted")
+
+	// ErrCallAlreadyEnded indicates an operation was attempted on a ScreenedCall that already ended.
+	ErrCallAlreadyEnded = errors.New("screened call has already ended")
+
+	// ErrPDPA26ConsentRequired indicates explicit PDPA Section 26 consent was not granted.
+	ErrPDPA26ConsentRequired = errors.New("explicit PDPA section 26 consent is required")
+
+	// ErrVoiceSampleRequired indicates the 30-second voice sample audio payload is missing or invalid.
+	ErrVoiceSampleRequired = errors.New("voice sample audio is required")
+
+	// ErrVoiceSynthesisFailed indicates the AI voice synthesis service failed to generate the warning .mp3.
+	ErrVoiceSynthesisFailed = errors.New("voice profile synthesis failed")
 )
