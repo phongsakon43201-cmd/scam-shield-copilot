@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: Go Fiber 5-Layer Skeleton, `_bn_token`/JWT Auth & `ProtectedSenior` E.164 Registration
 
-**Status:** ready-for-agent
+**Status:** closed
 
 ## Acceptance Criteria
-- [ ] `POST /v1/sip/inbound` rejects unregistered E.164 Caller IDs and households with `quotaUsedSec >= 1500` immediately (`REJECTED`, 0s billed).
-- [ ] Active `ScreenedCall` tracks duration in seconds per `Guardian` household; hitting 1,500s mid-call transitions to `GRACE` (up to +300s) instead of hard-cutting protection.
-- [ ] Emits SQS LINE alert once at `>= 80%` (1,200s) and once at `>= 100%` (1,500s with Plus 60-min / top-up CTA).
-- [ ] Every endpoint includes `go-fiber-swagger` annotations.
-- [ ] Tested via Go Fiber `app.Test` boundary and passes `go test -v -race ./...`.
+- [x] `POST /v1/sip/inbound` rejects unregistered E.164 Caller IDs and households with `quotaUsedSec >= 1500` immediately (`REJECTED`, 0s billed).
+- [x] Active `ScreenedCall` tracks duration in seconds per `Guardian` household; hitting 1,500s mid-call transitions to `GRACE` (up to +300s) instead of hard-cutting protection.
+- [x] Emits SQS LINE alert once at `>= 80%` (1,200s) and once at `>= 100%` (1,500s with Plus 60-min / top-up CTA).
+- [x] Every endpoint includes `go-fiber-swagger` annotations.
+- [x] Tested via Go Fiber `app.Test` boundary and passes `go test -v -race ./...`.

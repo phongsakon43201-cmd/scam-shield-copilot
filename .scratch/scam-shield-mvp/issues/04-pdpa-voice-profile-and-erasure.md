@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: Go Fiber 5-Layer Skeleton, `_bn_token`/JWT Auth & `ProtectedSenior` E.164 Registration; 02: FastAPI Thai Scam Scoring & Zero-Retention Contract
 
-**Status:** ready-for-agent
+**Status:** closed
 
 ## Acceptance Criteria
-- [ ] Rejects `VoiceProfile` creation unless explicit PDPA Section 26 consent is recorded (`400`/`422`).
-- [ ] Uploads 30s sample to S3 transiently, calls FastAPI synthesis client, stores `.mp3` key + `VoiceProfile` metadata, and deletes the raw 30s sample from S3 immediately (verified on both success and synthesis-error paths).
-- [ ] `DELETE /v1/guardian/voice-profile` permanently removes `VoiceProfile` metadata, cached entries, and synthesized `.mp3` from S3 (Right to Erasure) with anti-IDOR ownership check.
-- [ ] Every endpoint includes `go-fiber-swagger` annotations.
-- [ ] Tested via Go Fiber `app.Test` boundary and passes `go test -v -race ./...`.
+- [x] Rejects `VoiceProfile` creation unless explicit PDPA Section 26 consent is recorded (`400`/`422`).
+- [x] Uploads 30s sample to S3 transiently, calls FastAPI synthesis client, stores `.mp3` key + `VoiceProfile` metadata, and deletes the raw 30s sample from S3 immediately (verified on both success and synthesis-error paths).
+- [x] `DELETE /v1/guardian/voice-profile` permanently removes `VoiceProfile` metadata, cached entries, and synthesized `.mp3` from S3 (Right to Erasure) with anti-IDOR ownership check.
+- [x] Every endpoint includes `go-fiber-swagger` annotations.
+- [x] Tested via Go Fiber `app.Test` boundary and passes `go test -v -race ./...`.

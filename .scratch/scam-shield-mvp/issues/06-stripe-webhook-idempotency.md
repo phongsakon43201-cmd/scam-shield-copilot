@@ -4,11 +4,11 @@
 
 **Blocked by:** 03: SIP Inbound Edge Guard & `FairUseQuota` (25 min + Soft-Cap Grace +5 min)
 
-**Status:** ready-for-agent
+**Status:** closed
 
 ## Acceptance Criteria
-- [ ] Rejects invalid or missing Stripe webhook signatures (`400`/`401`).
-- [ ] Credits `FairUseQuota` for valid `checkout.session.completed` / `invoice.paid` events (Plus 60 min or top-up) and marks `Guardian` as real-paid WTP converted.
-- [ ] Replaying the exact same `event.id` returns `200 OK` idempotently without adding duplicate minutes.
-- [ ] Endpoint includes `go-fiber-swagger` annotations.
-- [ ] Tested via Go Fiber `app.Test` boundary and passes `go test -v -race ./...`.
+- [x] Rejects invalid or missing Stripe webhook signatures (`400`/`401`).
+- [x] Credits `FairUseQuota` for valid `checkout.session.completed` / `invoice.paid` events (Plus 60 min or top-up) and marks `Guardian` as real-paid WTP converted.
+- [x] Replaying the exact same `event.id` returns `200 OK` idempotently without adding duplicate minutes.
+- [x] Endpoint includes `go-fiber-swagger` annotations.
+- [x] Tested via Go Fiber `app.Test` boundary and passes `go test -v -race ./...`.

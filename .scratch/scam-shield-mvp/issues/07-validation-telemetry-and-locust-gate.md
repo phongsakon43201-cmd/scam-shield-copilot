@@ -4,11 +4,11 @@
 
 **Blocked by:** 05: Real-Time `ScreenedCall` Risk State Machine, 30s Cooldown, Go Fiber SSE & SQS LINE Push; 06: Stripe Webhook Idempotency for Plus (60 min) Upgrade & Quota Top-Up
 
-**Status:** ready-for-agent
+**Status:** closed
 
 ## Acceptance Criteria
-- [ ] `GET /v1/validation/summary` returns aggregated 14-day KPIs (`activationRate`, `p95LatencyMs`, `highRiskHangupRate`, `falsePositiveRate`, `realPaidWtpRate`) with zero raw PII or raw audio.
-- [ ] Endpoint includes `go-fiber-swagger` annotations.
-- [ ] `compose.yaml` (Podman-compatible) wires `backend-go`, `ai-fastapi`, MongoDB, and Redis cleanly.
-- [ ] `loadtest/locustfile.py` exercises concurrent inbound calls + utterances + SSE streams and asserts `<= 3s` intervention latency.
-- [ ] Full `go test -v -race ./...` and `pytest -v` suites pass cleanly.
+- [x] `GET /v1/validation/summary` returns aggregated 14-day KPIs (`activationRate`, `p95LatencyMs`, `highRiskHangupRate`, `falsePositiveRate`, `realPaidWtpRate`) with zero raw PII or raw audio.
+- [x] Endpoint includes `go-fiber-swagger` annotations.
+- [x] `compose.yaml` (Podman-compatible) wires `backend-go`, `ai-fastapi`, MongoDB, and Redis cleanly.
+- [x] `loadtest/locustfile.py` exercises concurrent inbound calls + utterances + SSE streams and asserts `<= 3s` intervention latency.
+- [x] Full `go test -v -race ./...` and `pytest -v` suites pass cleanly.

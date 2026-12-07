@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** closed
 
 ## Acceptance Criteria
-- [ ] Go Fiber 5-layer structure (`handler`, `service`, `repository`, `domain`, `infra/middleware`) initialized under `backend-go/` with `go.mod` and healthcheck route.
-- [ ] `_bn_token` / JWT middleware (`jwtmid`) authenticates `Guardian` requests and rejects missing/invalid/cross-household tokens (anti-IDOR).
-- [ ] `POST /v1/guardian/seniors/phones` and `GET /v1/guardian/seniors/phones` normalize Thai/E.164 phone numbers, enforce max 2 numbers per `Guardian` household and 1:1 unique binding across households, and populate Redis Cache-Aside (`caller_id -> guardian_id`).
-- [ ] Every HTTP endpoint includes `go-fiber-swagger` / swaggo annotations (`@Summary`, `@Tags`, `@Accept`, `@Produce`, `@Param`, `@Success`, `@Failure`, `@Router`).
-- [ ] Tested via outermost Go Fiber HTTP boundary (`app.Test`) with TDD and passes `go test -v -race ./...`.
+- [x] Go Fiber 5-layer structure (`handler`, `service`, `repository`, `domain`, `infra/middleware`) initialized under `backend-go/` with `go.mod` and healthcheck route.
+- [x] `_bn_token` / JWT middleware (`jwtmid`) authenticates `Guardian` requests and rejects missing/invalid/cross-household tokens (anti-IDOR).
+- [x] `POST /v1/guardian/seniors/phones` and `GET /v1/guardian/seniors/phones` normalize Thai/E.164 phone numbers, enforce max 2 numbers per `Guardian` household and 1:1 unique binding across households, and populate Redis Cache-Aside (`caller_id -> guardian_id`).
+- [x] Every HTTP endpoint includes `go-fiber-swagger` / swaggo annotations (`@Summary`, `@Tags`, `@Accept`, `@Produce`, `@Param`, `@Success`, `@Failure`, `@Router`).
+- [x] Tested via outermost Go Fiber HTTP boundary (`app.Test`) with TDD and passes `go test -v -race ./...`.

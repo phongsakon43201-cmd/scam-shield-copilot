@@ -4,11 +4,11 @@
 
 **Blocked by:** 02: FastAPI Thai Scam Scoring & Zero-Retention Contract; 03: SIP Inbound Edge Guard & `FairUseQuota` (25 min + Soft-Cap Grace +5 min); 04: PDPA ม.26 Consent, `VoiceProfile` Synthesis, Immediate S3 Sample Deletion & Right to Erasure
 
-**Status:** ready-for-agent
+**Status:** closed
 
 ## Acceptance Criteria
-- [ ] `MEDIUM` risk emits SSE alert to the owning `Guardian` stream without instructing audio injection.
-- [ ] `HIGH`/`CRITICAL` risk emits SSE Critical Alert + SQS LINE Push Alert and instructs `.mp3` playback only when the 30-second cooldown is inactive (re-arming cooldown to 30s).
-- [ ] Zero raw call audio is ever persisted to S3; only PII-masked transcript snippets and risk metadata are stored.
-- [ ] Every endpoint includes `go-fiber-swagger` annotations.
-- [ ] Concurrent SSE fan-out and utterance ingestion pass `go test -v -race ./...`.
+- [x] `MEDIUM` risk emits SSE alert to the owning `Guardian` stream without instructing audio injection.
+- [x] `HIGH`/`CRITICAL` risk emits SSE Critical Alert + SQS LINE Push Alert and instructs `.mp3` playback only when the 30-second cooldown is inactive (re-arming cooldown to 30s).
+- [x] Zero raw call audio is ever persisted to S3; only PII-masked transcript snippets and risk metadata are stored.
+- [x] Every endpoint includes `go-fiber-swagger` annotations.
+- [x] Concurrent SSE fan-out and utterance ingestion pass `go test -v -race ./...`.
