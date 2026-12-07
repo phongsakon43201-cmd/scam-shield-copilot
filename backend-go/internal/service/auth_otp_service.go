@@ -9,6 +9,7 @@ import (
 	"math"
 	"math/big"
 	"strings"
+	"sync"
 	"time"
 
 	"scam-shield-copilot/backend-go/internal/domain"
@@ -52,6 +53,7 @@ type VerifyOTPResult struct {
 // AuthOTPService implements phone OTP authentication with 5-minute TTL,
 // 60-second resend cooldown, max 5 failed verify attempts, and HS256 JWT issuance.
 type AuthOTPService struct {
+	mu           sync.Mutex
 	otpRepo      repository.OTPRepository
 	otpSender    repository.OTPSender
 	guardianRepo repository.GuardianRepository
@@ -97,6 +99,9 @@ func (s *AuthOTPService) RequestOTP(ctx context.Context, rawPhone string) (*Requ
 	if err != nil {
 		return nil, err
 	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	now := s.nowFn()
 	existing, err := s.otpRepo.Get(ctx, phoneE164)
@@ -156,8 +161,10 @@ func (s *AuthOTPService) VerifyOTP(ctx context.Context, rawPhone, rawCode string
 		return nil, err
 	}
 
+	s.mu.Lock()
 	ch, err := s.otpRepo.Get(ctx, phoneE164)
 	if err != nil {
+		s.mu.Unlock()
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil, domain.ErrOTPInvalidOrExpired
 		}
@@ -165,11 +172,13 @@ func (s *AuthOTPService) VerifyOTP(ctx context.Context, rawPhone, rawCode string
 	}
 
 	if ch.Locked || ch.FailedAttempts >= s.maxAttempts {
+		s.mu.Unlock()
 		return nil, domain.ErrOTPMaxAttempts
 	}
 
 	now := s.nowFn()
 	if !now.Before(ch.ExpiresAt) {
+		s.mu.Unlock()
 		return nil, domain.ErrOTPInvalidOrExpired
 	}
 
@@ -180,15 +189,27 @@ func (s *AuthOTPService) VerifyOTP(ctx context.Context, rawPhone, rawCode string
 		if ch.FailedAttempts >= s.maxAttempts {
 			ch.Locked = true
 			ch.Code = ""
-			_ = s.otpRepo.Save(ctx, *ch)
+			saveErr := s.otpRepo.Save(ctx, *ch)
+			s.mu.Unlock()
+			if saveErr != nil {
+				return nil, saveErr
+			}
 			return nil, domain.ErrOTPMaxAttempts
 		}
-		_ = s.otpRepo.Save(ctx, *ch)
+		saveErr := s.otpRepo.Save(ctx, *ch)
+		s.mu.Unlock()
+		if saveErr != nil {
+			return nil, saveErr
+		}
 		return nil, domain.ErrOTPInvalidOrExpired
 	}
 
 	// Single-use OTP: invalidate immediately upon successful verification.
-	_ = s.otpRepo.Delete(ctx, phoneE164)
+	delErr := s.otpRepo.Delete(ctx, phoneE164)
+	s.mu.Unlock()
+	if delErr != nil {
+		return nil, delErr
+	}
 
 	guardian, err := s.guardianRepo.GetOrCreateByPhone(ctx, phoneE164)
 	if err != nil {

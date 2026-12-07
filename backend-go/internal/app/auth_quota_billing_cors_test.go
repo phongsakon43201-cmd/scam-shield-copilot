@@ -561,8 +561,8 @@ func TestGuardianQuotaAndBillingCheckout(t *testing.T) {
 }
 
 func TestCORS_ExplicitOriginWithCredentialsNeverWildcard(t *testing.T) {
-	t.Run("defaults to http://localhost:5173 when FrontendOrigin is empty or wildcard", func(t *testing.T) {
-		for _, configured := range []string{"", "*"} {
+	t.Run("defaults to http://localhost:5173 when FrontendOrigin is empty or contains wildcard", func(t *testing.T) {
+		for _, configured := range []string{"", "*", "https://liff.scamshield.th, *", "*, http://localhost:5173"} {
 			fiberApp := app.NewApp(app.Config{
 				JWTSecret:      testJWTSecret,
 				FrontendOrigin: configured,
@@ -611,4 +611,70 @@ func TestCORS_ExplicitOriginWithCredentialsNeverWildcard(t *testing.T) {
 			t.Fatalf("expected empty Access-Control-Allow-Origin for untrusted origin, got %q", allowOrigin)
 		}
 	})
+}
+
+func TestOTPAuth_ConcurrentVerifySingleUseAndHTTPSCookieSecure(t *testing.T) {
+	env := newAuthQuotaBillingEnv("https://liff.scamshield.th")
+
+	phone := "0819990000"
+	req := httptest.NewRequest(http.MethodPost, "/v1/auth/otp/request", bytes.NewBufferString(`{"phone":"`+phone+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := env.app.Test(req, -1)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("request OTP failed: err=%v resp=%v", err, resp)
+	}
+	resp.Body.Close()
+
+	realOTP := env.otpSender.codeFor("+66819990000")
+
+	// Launch 8 concurrent verify requests with the same valid single-use OTP
+	const workers = 8
+	statuses := make(chan int, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			vReq := httptest.NewRequest(http.MethodPost, "/v1/auth/otp/verify",
+				bytes.NewBufferString(`{"phone":"`+phone+`","otp":"`+realOTP+`"}`))
+			vReq.Header.Set("Content-Type", "application/json")
+			vReq.Header.Set("X-Forwarded-Proto", "https")
+			vResp, err := env.app.Test(vReq, -1)
+			if err != nil {
+				statuses <- 0
+				return
+			}
+			defer vResp.Body.Close()
+			if vResp.StatusCode == http.StatusOK {
+				var foundSecure bool
+				for _, ck := range vResp.Cookies() {
+					if ck.Name == middleware.CookieTokenName && ck.Secure {
+						foundSecure = true
+					}
+				}
+				if !foundSecure {
+					t.Errorf("expected Secure flag on %s cookie over HTTPS", middleware.CookieTokenName)
+				}
+			}
+			statuses <- vResp.StatusCode
+		}()
+	}
+	wg.Wait()
+	close(statuses)
+
+	okCount := 0
+	unauthCount := 0
+	for code := range statuses {
+		switch code {
+		case http.StatusOK:
+			okCount++
+		case http.StatusUnauthorized:
+			unauthCount++
+		default:
+			t.Fatalf("unexpected status code during concurrent verify: %d", code)
+		}
+	}
+	if okCount != 1 || unauthCount != workers-1 {
+		t.Fatalf("expected exactly 1 success and %d unauthorized, got ok=%d unauth=%d", workers-1, okCount, unauthCount)
+	}
 }

@@ -408,4 +408,47 @@ describe("Screen 1: OnboardingScreen (OTP & VoiceProfile)", () => {
     ).toBeInTheDocument();
     assertNoTechnicalJargon(container);
   });
+
+  it("closes permanent erase dialog on Escape key and maps 422/502 voice errors to calm Thai messages", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        jsonResponse({ error_code: "PDPA_26_CONSENT_REQUIRED", message: "consent required" }, 422),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ error_code: "VOICE_SYNTHESIS_FAILED", message: "tts failed" }, 502),
+      );
+
+    const { container } = render(<OnboardingScreen isSetupMode={false} />);
+
+    // Open erase dialog and press Escape -> closes
+    await user.click(screen.getByRole("button", { name: /ลบโปรไฟล์เสียงถาวร/ }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+    // Grant consent and upload file -> 422 mapped to calm Thai message without jargon
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: /ฉันยินยอมให้ระบบใช้ตัวอย่างเสียง 30 วินาที/,
+      }),
+    );
+    const fileInput = screen.getByLabelText(
+      /อัปโหลดไฟล์เสียงแทนการอัดเสียง/,
+    ) as HTMLInputElement;
+    const audioFile = new File(["mock-mp3"], "voice.mp3", { type: "audio/mpeg" });
+
+    fireEvent.change(fileInput, { target: { files: [audioFile] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /กรุณาติ๊กยินยอมการใช้เสียงก่อนสร้างเสียงเตือนความปลอดภัย/,
+    );
+    assertNoTechnicalJargon(container);
+
+    // Retry -> 502 mapped to calm Thai message
+    fireEvent.change(fileInput, { target: { files: [audioFile] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /ระบบสร้างเสียงเตือนขัดข้องชั่วคราว/,
+    );
+    assertNoTechnicalJargon(container);
+  });
 });

@@ -74,6 +74,12 @@ function mapVoiceError(err: unknown, action: "create" | "delete"): string {
     if (err.status === 400) {
       return "ข้อมูลเสียงหรือคำยินยอมไม่ครบถ้วน กรุณาลองใหม่อีกครั้ง";
     }
+    if (err.status === 422 || err.code === "PDPA_26_CONSENT_REQUIRED") {
+      return "กรุณาติ๊กยินยอมการใช้เสียงก่อนสร้างเสียงเตือนความปลอดภัย";
+    }
+    if (err.status === 502 || err.code === "VOICE_SYNTHESIS_FAILED") {
+      return "ระบบสร้างเสียงเตือนขัดข้องชั่วคราว กรุณาลองอัดหรืออัปโหลดเสียงใหม่อีกครั้ง";
+    }
     if (err.status === 404 && action === "delete") {
       return "ไม่พบโปรไฟล์เสียงที่บันทึกไว้ในระบบ";
     }
@@ -148,13 +154,30 @@ export function OnboardingScreen({
       setCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [cooldownSec]);
+  }, [cooldownSec > 0]);
+
+  // Close permanent erase confirmation dialog on Escape key
+  useEffect(() => {
+    if (!showEraseDialog) {
+      return undefined;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isErasingVoice) {
+        setShowEraseDialog(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showEraseDialog, isErasingVoice]);
 
   // Cleanup active media stream & recording timer on unmount
   useEffect(() => {
     return () => {
       if (recordingTimerRef.current !== null) {
         window.clearInterval(recordingTimerRef.current);
+      }
+      if (mediaRecorderRef.current) {
+        mediaRecorderRef.current.onstop = null;
       }
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach((track) => track.stop());

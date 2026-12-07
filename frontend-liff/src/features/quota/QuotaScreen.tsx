@@ -113,7 +113,7 @@ export function QuotaScreen({ onOpenVoiceSettings }: QuotaScreenProps) {
   const isExhausted = percent >= 100;
   const isWarning = !isExhausted && percent >= 80;
   const showGraceExplainer = Boolean(
-    quota && (isExhausted || quota.in_grace_eligible),
+    quota && (isExhausted || (isWarning && quota.in_grace_eligible)),
   );
   const isPlus = isPlusPlanTier(quota?.plan_tier);
 
@@ -180,7 +180,7 @@ export function QuotaScreen({ onOpenVoiceSettings }: QuotaScreenProps) {
           <p>กำลังตรวจสอบโควตาการดูแลของคุณ...</p>
         ) : loadError && !quota ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            <p>{loadError}</p>
+            <p role="alert">{loadError}</p>
             <button
               type="button"
               className="btn btn-outline"

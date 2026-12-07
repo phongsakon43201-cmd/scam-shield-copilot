@@ -140,6 +140,7 @@ func (h *AuthOTPHandler) VerifyOTP(c *fiber.Ctx) error {
 		Path:     "/",
 		MaxAge:   int(service.DefaultAuthTokenTTL.Seconds()),
 		HTTPOnly: true,
+		Secure:   c.Protocol() == "https",
 		SameSite: fiber.CookieSameSiteLaxMode,
 	})
 

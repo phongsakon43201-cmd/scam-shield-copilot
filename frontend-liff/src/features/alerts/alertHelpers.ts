@@ -64,7 +64,12 @@ export function parseAlertStreamPayload(raw: string): NormalizedAlertEvent | nul
     Number.isFinite(record.cooldown_remaining_sec)
   ) {
     cooldownRemainingSec = Math.max(0, Math.ceil(record.cooldown_remaining_sec));
-  } else if (isHighRiskTier(riskTier) && (audioInjected || record.cooldown_remaining_sec === undefined)) {
+  }
+  if (
+    isHighRiskTier(riskTier) &&
+    ((audioInjected && (cooldownRemainingSec === null || cooldownRemainingSec === 0)) ||
+      cooldownRemainingSec === null)
+  ) {
     cooldownRemainingSec = VOICE_INJECTION_COOLDOWN_SEC;
   }
 

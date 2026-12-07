@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { getAlertsStreamUrl, submitCallFeedback, type RiskTier } from "../../api/client";
+import {
+  getAlertsStreamUrl,
+  listSeniorPhones,
+  submitCallFeedback,
+  type RiskTier,
+} from "../../api/client";
 import {
   formatAlertTime,
   isHighRiskTier,
@@ -23,15 +28,58 @@ interface TranscriptEntry {
 }
 
 const MAX_TRANSCRIPT_ITEMS = 50;
+const SSE_NAMED_EVENTS = [
+  "MEDIUM_RISK_WARNING",
+  "HIGH_RISK_CRITICAL",
+  "CRITICAL_RISK_ALERT",
+  "alert",
+  "risk_alert",
+] as const;
 
 export function LiveAlertsScreen({
   seniorPhone,
   seniorName,
 }: LiveAlertsScreenProps) {
-  const trimmedName = seniorName?.trim() ?? "";
+  const [loadedPhone, setLoadedPhone] = useState<string>("");
+  const [loadedName, setLoadedName] = useState<string>("");
+
+  useEffect(() => {
+    if (seniorPhone && seniorPhone.trim().length > 0) {
+      return;
+    }
+
+    let active = true;
+    void listSeniorPhones()
+      .then((res) => {
+        if (!active) {
+          return;
+        }
+        const first = res?.phones?.[0];
+        if (!first) {
+          return;
+        }
+        if (first.phone_e164) {
+          setLoadedPhone(first.phone_e164);
+        }
+        if (first.senior_name) {
+          setLoadedName(first.senior_name);
+        }
+      })
+      .catch(() => {
+        // Silently fall back when unauthenticated or network fails
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [seniorPhone]);
+
+  const effectiveName = seniorName?.trim() ? seniorName : loadedName;
+  const effectivePhone = seniorPhone?.trim() ? seniorPhone : loadedPhone;
+  const trimmedName = effectiveName.trim();
   const seniorLabel = trimmedName.length > 0 ? trimmedName : "คุณพ่อคุณแม่";
   const callCtaLabel = trimmedName.length > 0 ? `โทรหา${trimmedName}ทันที` : "โทรหาท่านทันที";
-  const normalizedPhone = seniorPhone?.trim().replace(/\s+/g, "") ?? "";
+  const normalizedPhone = effectivePhone.trim().replace(/\s+/g, "");
   const telHref = normalizedPhone.length > 0 ? `tel:${normalizedPhone}` : "tel:";
 
   const [connectionState, setConnectionState] = useState<ConnectionState>(() =>
@@ -108,14 +156,16 @@ export function LiveAlertsScreen({
     eventSource.onmessage = handleAlertMessage;
 
     if (typeof eventSource.addEventListener === "function") {
-      eventSource.addEventListener("alert", handleAlertMessage);
-      eventSource.addEventListener("risk_alert", handleAlertMessage);
+      for (const eventName of SSE_NAMED_EVENTS) {
+        eventSource.addEventListener(eventName, handleAlertMessage);
+      }
     }
 
     return () => {
       if (typeof eventSource.removeEventListener === "function") {
-        eventSource.removeEventListener("alert", handleAlertMessage);
-        eventSource.removeEventListener("risk_alert", handleAlertMessage);
+        for (const eventName of SSE_NAMED_EVENTS) {
+          eventSource.removeEventListener(eventName, handleAlertMessage);
+        }
       }
       eventSource.close();
     };

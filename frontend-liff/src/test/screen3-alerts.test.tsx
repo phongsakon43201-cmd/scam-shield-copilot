@@ -285,7 +285,7 @@ describe("Screen 3: LiveAlertsScreen (Layout B Sticky Dock)", () => {
       ),
     );
 
-    const { container } = render(<LiveAlertsScreen seniorName="คุณแม่" />);
+    const { container } = render(<LiveAlertsScreen seniorPhone="+66898881122" seniorName="คุณแม่" />);
     const es = MockEventSource.instances[0];
 
     act(() => {
@@ -352,6 +352,118 @@ describe("Screen 3: LiveAlertsScreen (Layout B Sticky Dock)", () => {
           ended_by_senior_hangup: false,
           false_positive: true,
         }),
+      }),
+    );
+    assertNoTechnicalJargon(container);
+  });
+
+  it("handles named backend SSE events (MEDIUM_RISK_WARNING, HIGH_RISK_CRITICAL, CRITICAL_RISK_ALERT) and arms 30s cooldown when inject_audio=true with cooldown_remaining_sec=0", () => {
+    vi.useFakeTimers();
+
+    const { container, unmount } = render(
+      <LiveAlertsScreen seniorPhone="+66898881122" seniorName="คุณแม่" />,
+    );
+    const es = MockEventSource.instances[0];
+    const removeSpy = vi.spyOn(es, "removeEventListener");
+
+    act(() => {
+      es.emitOpen();
+    });
+
+    // Named event: MEDIUM_RISK_WARNING
+    act(() => {
+      es.emitNamedEvent("MEDIUM_RISK_WARNING", {
+        event_type: "MEDIUM_RISK_WARNING",
+        call_id: "call-named-1",
+        risk_tier: "MEDIUM",
+        risk_score: 0.62,
+        masked_utterance: "ขอตรวจสอบข้อมูลบัญชีธนาคารเพิ่มเติมครับ",
+        timestamp: "2026-12-07T04:01:00Z",
+      });
+    });
+
+    expect(screen.getByRole("heading", { name: /พบคำพูดน่าสงสัย \(ระดับกลาง\)/ })).toBeInTheDocument();
+    expect(screen.getByText(/ขอตรวจสอบข้อมูลบัญชีธนาคารเพิ่มเติมครับ/)).toBeInTheDocument();
+
+    // Named event: HIGH_RISK_CRITICAL with inject_audio: true, cooldown_remaining_sec: 0 -> must arm 30s countdown
+    act(() => {
+      es.emitNamedEvent("HIGH_RISK_CRITICAL", {
+        event_type: "HIGH_RISK_CRITICAL",
+        call_id: "call-named-1",
+        risk_tier: "HIGH",
+        risk_score: 0.91,
+        masked_utterance: "ต้องโอนเงินเข้าบัญชีกลางภายใน 10 นาที",
+        inject_audio: true,
+        cooldown_remaining_sec: 0,
+        timestamp: "2026-12-07T04:02:00Z",
+      });
+    });
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText(/ต้องโอนเงินเข้าบัญชีกลางภายใน 10 นาที/)).toBeInTheDocument();
+    expect(screen.getByText(/เว้นช่วงเตือนซ้ำอีก 30 วินาที/)).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.getByText(/เว้นช่วงเตือนซ้ำอีก 27 วินาที/)).toBeInTheDocument();
+
+    // Named event: CRITICAL_RISK_ALERT with inject_audio: true, cooldown_remaining_sec: 0 -> re-arms 30s countdown
+    act(() => {
+      es.emitNamedEvent("CRITICAL_RISK_ALERT", {
+        event_type: "CRITICAL_RISK_ALERT",
+        call_id: "call-named-1",
+        risk_tier: "CRITICAL",
+        risk_score: 0.98,
+        masked_utterance: "ห้ามบอกลูกหลาน รีบโอนเงินไปที่ [ซ่อนเลขบัญชี] ทันที",
+        inject_audio: true,
+        cooldown_remaining_sec: 0,
+        timestamp: "2026-12-07T04:03:00Z",
+      });
+    });
+
+    expect(screen.getByText(/ห้ามบอกลูกหลาน รีบโอนเงินไปที่ \[ซ่อนเลขบัญชี\] ทันที/)).toBeInTheDocument();
+    expect(screen.getByText(/เว้นช่วงเตือนซ้ำอีก 30 วินาที/)).toBeInTheDocument();
+    assertNoTechnicalJargon(container);
+
+    unmount();
+    expect(removeSpy).toHaveBeenCalledWith("MEDIUM_RISK_WARNING", expect.any(Function));
+    expect(removeSpy).toHaveBeenCalledWith("HIGH_RISK_CRITICAL", expect.any(Function));
+    expect(removeSpy).toHaveBeenCalledWith("CRITICAL_RISK_ALERT", expect.any(Function));
+  });
+
+  it("populates sticky dock tel: link from listSeniorPhones() when seniorPhone prop is not provided", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          guardian_id: "g-1",
+          count: 1,
+          max_phones: 2,
+          phones: [
+            {
+              id: "pb-1",
+              guardian_id: "g-1",
+              phone_e164: "+66898881122",
+              senior_name: "คุณยายสมศรี",
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const { container } = render(<LiveAlertsScreen />);
+
+    await waitFor(() => {
+      const link = screen.getByRole("link", { name: "โทรหาคุณยายสมศรีทันที" });
+      expect(link).toHaveAttribute("href", "tel:+66898881122");
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8080/v1/guardian/seniors/phones",
+      expect.objectContaining({
+        method: "GET",
+        credentials: "include",
       }),
     );
     assertNoTechnicalJargon(container);

@@ -82,7 +82,7 @@ export interface PhoneBindingResponse {
   guardian_id: string;
   phone_e164: string;
   senior_name: string;
-  label: string;
+  label?: string;
   created_at?: string;
 }
 
@@ -135,6 +135,7 @@ export interface CallFeedbackResponse {
 }
 
 export interface AlertStreamEvent {
+  event_type?: string;
   call_id: string;
   guardian_id?: string;
   call_status?: CallStatus;

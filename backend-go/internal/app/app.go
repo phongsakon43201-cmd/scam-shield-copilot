@@ -19,6 +19,29 @@ import (
 
 const defaultFrontendOrigin = "http://localhost:5173"
 
+func sanitizeFrontendOrigins(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return defaultFrontendOrigin
+	}
+	parts := strings.Split(trimmed, ",")
+	cleaned := make([]string, 0, len(parts))
+	for _, part := range parts {
+		origin := strings.TrimSpace(part)
+		if origin == "" {
+			continue
+		}
+		if origin == "*" {
+			return defaultFrontendOrigin
+		}
+		cleaned = append(cleaned, origin)
+	}
+	if len(cleaned) == 0 {
+		return defaultFrontendOrigin
+	}
+	return strings.Join(cleaned, ",")
+}
+
 // Config holds dependencies required to wire the Go Fiber application.
 type Config struct {
 	JWTSecret           []byte
@@ -122,10 +145,7 @@ func NewApp(cfg Config) *fiber.App {
 		stripeSecret = []byte("whsec_dev_scam_shield_secret")
 	}
 
-	frontendOrigin := strings.TrimSpace(cfg.FrontendOrigin)
-	if frontendOrigin == "" || frontendOrigin == "*" {
-		frontendOrigin = defaultFrontendOrigin
-	}
+	frontendOrigin := sanitizeFrontendOrigins(cfg.FrontendOrigin)
 
 	otpRepo := cfg.OTPRepo
 	if otpRepo == nil {

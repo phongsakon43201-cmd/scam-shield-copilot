@@ -56,10 +56,19 @@ describe("Screen 4: QuotaScreen (Layout A Guided Stack)", () => {
     vi.restoreAllMocks();
   });
 
-  it("fetches GET /v1/guardian/quota on mount and renders normal (< 80%) state with primary navy bar", async () => {
+  it("fetches GET /v1/guardian/quota on mount and renders normal (< 80%) state with primary navy bar and no Grace Protection box even when in_grace_eligible is true", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(jsonResponse(makeQuota({ used_minutes: 12, limit_minutes: 25, percent_used: 48 })));
+      .mockResolvedValueOnce(
+        jsonResponse(
+          makeQuota({
+            used_minutes: 12,
+            limit_minutes: 25,
+            percent_used: 48,
+            in_grace_eligible: true,
+          }),
+        ),
+      );
 
     const { container } = render(<QuotaScreen />);
 
@@ -89,9 +98,16 @@ describe("Screen 4: QuotaScreen (Layout A Guided Stack)", () => {
     assertNoTechnicalJargon(container);
   });
 
-  it("renders amber warning state when usage is >= 80% and < 100% recommending Plus 60-minute plan", async () => {
+  it("renders amber warning state when usage is >= 80% and < 100% recommending Plus 60-minute plan and showing Grace Protection when eligible", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      jsonResponse(makeQuota({ used_minutes: 21, limit_minutes: 25, percent_used: 84 })),
+      jsonResponse(
+        makeQuota({
+          used_minutes: 21,
+          limit_minutes: 25,
+          percent_used: 84,
+          in_grace_eligible: true,
+        }),
+      ),
     );
 
     const { container } = render(<QuotaScreen />);
@@ -107,6 +123,7 @@ describe("Screen 4: QuotaScreen (Layout A Guided Stack)", () => {
 
     expect(screen.getByText(/80%/)).toBeInTheDocument();
     expect(screen.getByText(/แนะนำอัปเกรดเป็นแพ็กเกจ Plus 60 นาที/)).toBeInTheDocument();
+    expect(screen.getByText(/\+5 นาทีคุ้มครองต่อเนื่องจนจบสาย/)).toBeInTheDocument();
     assertNoTechnicalJargon(container);
   });
 
