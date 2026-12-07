@@ -5,11 +5,12 @@ import "time"
 // Guardian represents the paying family member and voice clone owner
 // (ubiquitous language: avoid "user" or "account").
 type Guardian struct {
-	ID          string    `json:"id" bson:"_id"`
-	DisplayName string    `json:"display_name" bson:"display_name"`
-	Email       string    `json:"email,omitempty" bson:"email,omitempty"`
-	LineUserID  string    `json:"line_user_id,omitempty" bson:"line_user_id,omitempty"`
-	CreatedAt   time.Time `json:"created_at" bson:"created_at"`
+	ID                string    `json:"id" bson:"_id"`
+	DisplayName       string    `json:"display_name" bson:"display_name"`
+	Email             string    `json:"email,omitempty" bson:"email,omitempty"`
+	LineUserID        string    `json:"line_user_id,omitempty" bson:"line_user_id,omitempty"`
+	RealPaidConverted bool      `json:"real_paid_converted" bson:"real_paid_converted"`
+	CreatedAt         time.Time `json:"created_at" bson:"created_at"`
 }
 
 // ProtectedSenior represents the elderly family member protected via the SIP 3-Way Call Bridge
@@ -99,18 +100,43 @@ const (
 
 // ScreenedCall represents a Trigger-Only call routed through the SIP 3-Way Call Bridge.
 type ScreenedCall struct {
-	ID               string     `json:"id" bson:"_id"`
-	GuardianID       string     `json:"guardian_id" bson:"guardian_id"`
-	CallerID         string     `json:"caller_id" bson:"caller_id"`
-	Status           CallStatus `json:"status" bson:"status"`
-	RiskScore        int        `json:"risk_score" bson:"risk_score"`
-	RiskTier         RiskTier   `json:"risk_tier" bson:"risk_tier"`
-	AudioInjections  int        `json:"audio_injections" bson:"audio_injections"`
-	DurationSeconds  int        `json:"duration_seconds" bson:"duration_seconds"`
-	GraceUsedSeconds int        `json:"grace_used_seconds" bson:"grace_used_seconds"`
-	RejectReason     string     `json:"reject_reason,omitempty" bson:"reject_reason,omitempty"`
-	StartedAt        time.Time  `json:"started_at" bson:"started_at"`
-	EndedAt          *time.Time `json:"ended_at,omitempty" bson:"ended_at,omitempty"`
+	ID                string     `json:"id" bson:"_id"`
+	GuardianID        string     `json:"guardian_id" bson:"guardian_id"`
+	CallerID          string     `json:"caller_id" bson:"caller_id"`
+	Status            CallStatus `json:"status" bson:"status"`
+	RiskScore         int        `json:"risk_score" bson:"risk_score"`
+	RiskTier          RiskTier   `json:"risk_tier" bson:"risk_tier"`
+	AudioInjections   int        `json:"audio_injections" bson:"audio_injections"`
+	DurationSeconds   int        `json:"duration_seconds" bson:"duration_seconds"`
+	GraceUsedSeconds  int        `json:"grace_used_seconds" bson:"grace_used_seconds"`
+	MaskedTranscripts []string   `json:"masked_transcripts,omitempty" bson:"masked_transcripts,omitempty"`
+	RejectReason      string     `json:"reject_reason,omitempty" bson:"reject_reason,omitempty"`
+	StartedAt         time.Time  `json:"started_at" bson:"started_at"`
+	EndedAt           *time.Time `json:"ended_at,omitempty" bson:"ended_at,omitempty"`
+}
+
+// DefaultAudioCooldown is the 30-second playback cooldown between HIGH/CRITICAL audio warnings.
+const DefaultAudioCooldown = 30 * time.Second
+
+// UtteranceScoreResult represents the FastAPI scam risk scoring output for a single utterance.
+type UtteranceScoreResult struct {
+	Delta          int      `json:"delta"`
+	MatchedSignals []string `json:"matched_signals"`
+	Dampened       bool     `json:"dampened"`
+}
+
+// SSEAlertEvent represents a real-time Server-Sent Event pushed to a Guardian's dashboard stream.
+type SSEAlertEvent struct {
+	EventType            string    `json:"event_type"`
+	CallID               string    `json:"call_id"`
+	GuardianID           string    `json:"guardian_id"`
+	RiskScore            int       `json:"risk_score"`
+	RiskTier             RiskTier  `json:"risk_tier"`
+	InjectAudio          bool      `json:"inject_audio"`
+	CooldownRemainingSec int       `json:"cooldown_remaining_sec"`
+	MaskedUtterance      string    `json:"masked_utterance,omitempty"`
+	MatchedSignals       []string  `json:"matched_signals,omitempty"`
+	Timestamp            time.Time `json:"timestamp"`
 }
 
 // VoiceProfile represents a Guardian's PDPA Section 26 consented voice clone metadata

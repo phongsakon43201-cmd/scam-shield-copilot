@@ -79,3 +79,25 @@ type ObjectStorage interface {
 type AISynthesizer interface {
 	SynthesizeWarningMP3(ctx context.Context, guardianID, sampleS3Key, warningText string) ([]byte, error)
 }
+
+// AIScorer abstracts the Python FastAPI real-time Thai utterance scam scoring client.
+type AIScorer interface {
+	ScoreUtterance(ctx context.Context, callID, utterance string) (*domain.UtteranceScoreResult, error)
+}
+
+// CooldownStore tracks the per-call 30-second audio injection cooldown in Redis.
+type CooldownStore interface {
+	RemainingSeconds(ctx context.Context, callID string) (int, error)
+	Arm(ctx context.Context, callID string, duration time.Duration) error
+}
+
+// StripeEventRepository enforces atomic event.id idempotency for Stripe webhooks (MongoDB unique index).
+type StripeEventRepository interface {
+	RecordOnce(ctx context.Context, eventID, eventType, guardianID string) (inserted bool, err error)
+}
+
+// GuardianRepository stores Guardian conversion and profile metadata.
+type GuardianRepository interface {
+	MarkRealPaidConverted(ctx context.Context, guardianID string) error
+	IsRealPaidConverted(ctx context.Context, guardianID string) (bool, error)
+}

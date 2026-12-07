@@ -38,4 +38,7 @@ var (
 
 	// ErrVoiceSynthesisFailed indicates the AI voice synthesis service failed to generate the warning .mp3.
 	ErrVoiceSynthesisFailed = errors.New("voice profile synthesis failed")
+
+	// ErrInvalidStripeSignature indicates a missing or invalid Stripe webhook HMAC-SHA256 signature.
+	ErrInvalidStripeSignature = errors.New("invalid stripe webhook signature")
 )

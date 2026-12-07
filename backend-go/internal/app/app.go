@@ -6,22 +6,29 @@ import (
 
 	"scam-shield-copilot/backend-go/internal/handler"
 	"scam-shield-copilot/backend-go/internal/infra/middleware"
+	"scam-shield-copilot/backend-go/internal/infra/sse"
 	"scam-shield-copilot/backend-go/internal/repository"
 	"scam-shield-copilot/backend-go/internal/service"
 )
 
 // Config holds dependencies required to wire the Go Fiber application.
 type Config struct {
-	JWTSecret         []byte
-	PhoneRepo         repository.PhoneBindingRepository
-	CallerCache       repository.CallerIDCache
-	QuotaRepo         repository.FairUseQuotaRepository
-	CallRepo          repository.ScreenedCallRepository
-	AlertQueue        repository.AlertQueue
-	VoiceProfileRepo  repository.VoiceProfileRepository
-	VoiceProfileCache repository.VoiceProfileCache
-	ObjectStorage     repository.ObjectStorage
-	AISynthesizer     repository.AISynthesizer
+	JWTSecret           []byte
+	StripeWebhookSecret []byte
+	PhoneRepo           repository.PhoneBindingRepository
+	CallerCache         repository.CallerIDCache
+	QuotaRepo           repository.FairUseQuotaRepository
+	CallRepo            repository.ScreenedCallRepository
+	AlertQueue          repository.AlertQueue
+	VoiceProfileRepo    repository.VoiceProfileRepository
+	VoiceProfileCache   repository.VoiceProfileCache
+	ObjectStorage       repository.ObjectStorage
+	AISynthesizer       repository.AISynthesizer
+	AIScorer            repository.AIScorer
+	CooldownStore       repository.CooldownStore
+	SSEBroker           *sse.Broker
+	StripeEventRepo     repository.StripeEventRepository
+	GuardianRepo        repository.GuardianRepository
 }
 
 // NewApp constructs and wires the 5-layer Go Fiber application for both cmd/server and app.Test().
@@ -71,14 +78,57 @@ func NewApp(cfg Config) *fiber.App {
 		aiSynthesizer = repository.NewStubAISynthesizer(nil)
 	}
 
+	aiScorer := cfg.AIScorer
+	if aiScorer == nil {
+		aiScorer = repository.NewStubAIScorer()
+	}
+
+	cooldownStore := cfg.CooldownStore
+	if cooldownStore == nil {
+		cooldownStore = repository.NewMemoryCooldownStore(nil)
+	}
+
+	sseBroker := cfg.SSEBroker
+	if sseBroker == nil {
+		sseBroker = sse.NewBroker()
+	}
+
+	stripeEventRepo := cfg.StripeEventRepo
+	if stripeEventRepo == nil {
+		stripeEventRepo = repository.NewMemoryStripeEventRepository()
+	}
+
+	guardianRepo := cfg.GuardianRepo
+	if guardianRepo == nil {
+		guardianRepo = repository.NewMemoryGuardianRepository()
+	}
+
+	stripeSecret := cfg.StripeWebhookSecret
+	if len(stripeSecret) == 0 {
+		stripeSecret = []byte("whsec_dev_scam_shield_secret")
+	}
+
 	phoneService := service.NewGuardianPhoneService(phoneRepo, callerCache)
 	sipService := service.NewSIPQuotaService(phoneService, quotaRepo, callRepo, alertQueue)
 	voiceService := service.NewVoiceProfileService(voiceProfileRepo, voiceProfileCache, objectStorage, aiSynthesizer)
+	riskService := service.NewRiskScreeningService(
+		callRepo,
+		sipService,
+		aiScorer,
+		cooldownStore,
+		voiceProfileCache,
+		voiceProfileRepo,
+		alertQueue,
+		sseBroker,
+	)
+	stripeService := service.NewStripeWebhookService(stripeSecret, stripeEventRepo, quotaRepo, guardianRepo)
 
 	healthHandler := handler.NewHealthHandler()
 	phoneHandler := handler.NewGuardianPhoneHandler(phoneService)
 	sipHandler := handler.NewSIPHandler(sipService)
 	voiceHandler := handler.NewVoiceProfileHandler(voiceService)
+	riskSSEHandler := handler.NewRiskSSEHandler(riskService, sseBroker)
+	stripeHandler := handler.NewStripeWebhookHandler(stripeService)
 
 	fiberApp := fiber.New(fiber.Config{
 		AppName: "Scam-Shield Co-Pilot Backend",
@@ -91,11 +141,15 @@ func NewApp(cfg Config) *fiber.App {
 	// v1 API
 	v1 := fiberApp.Group("/v1")
 
-	// SIP 3-Way Call Bridge edge guard & quota endpoints
+	// SIP 3-Way Call Bridge edge guard, utterance scoring & quota endpoints
 	sip := v1.Group("/sip")
 	sip.Post("/inbound", sipHandler.Inbound)
 	sip.Post("/usage", sipHandler.RecordUsage)
 	sip.Post("/hangup", sipHandler.Hangup)
+	sip.Post("/utterance", riskSSEHandler.IngestUtterance)
+
+	// Stripe payment webhook (HMAC-SHA256 verified + event.id idempotent)
+	v1.Post("/webhooks/stripe", stripeHandler.HandleStripeWebhook)
 
 	// Authenticated Guardian API (anti-IDOR via jwtmid)
 	guardian := v1.Group("/guardian", middleware.NewJWTMiddleware(cfg.JWTSecret))
@@ -103,6 +157,7 @@ func NewApp(cfg Config) *fiber.App {
 	guardian.Get("/seniors/phones", phoneHandler.ListPhones)
 	guardian.Post("/voice-profile", voiceHandler.CreateVoiceProfile)
 	guardian.Delete("/voice-profile", voiceHandler.DeleteVoiceProfile)
+	guardian.Get("/alerts/stream", riskSSEHandler.StreamAlerts)
 
 	return fiberApp
 }
