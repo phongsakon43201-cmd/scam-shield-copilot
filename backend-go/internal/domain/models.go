@@ -187,9 +187,19 @@ type OTPChallenge struct {
 }
 
 // WaitlistEntry stores a single normalized contact invited to the validation pilot.
+type WaitlistContactKind string
+
+const (
+	WaitlistContactPhone WaitlistContactKind = "phone"
+	WaitlistContactLine  WaitlistContactKind = "line"
+	WaitlistContactEmail WaitlistContactKind = "email"
+)
+
+type WaitlistContactValue string
+
 type WaitlistEntry struct {
-	ContactType  string    `json:"contact_type" bson:"contact_type"`
-	ContactValue string    `json:"contact_value" bson:"contact_value"`
-	Note         string    `json:"note,omitempty" bson:"note,omitempty"`
-	CreatedAt    time.Time `json:"created_at" bson:"created_at"`
+	ContactType  WaitlistContactKind  `json:"contact_type" bson:"contact_type"`
+	ContactValue WaitlistContactValue `json:"contact_value" bson:"contact_value"`
+	Note         string               `json:"note,omitempty" bson:"note,omitempty"`
+	CreatedAt    time.Time            `json:"created_at" bson:"created_at"`
 }

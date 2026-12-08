@@ -21,7 +21,9 @@ func NewMemoryWaitlistRepository() *MemoryWaitlistRepository {
 	return &MemoryWaitlistRepository{entries: make(map[string]domain.WaitlistEntry)}
 }
 
-func waitlistKey(kind, value string) string { return kind + "\x00" + value }
+func waitlistKey(kind domain.WaitlistContactKind, value domain.WaitlistContactValue) string {
+	return string(kind) + "\x00" + string(value)
+}
 
 func (r *MemoryWaitlistRepository) CreateOnce(ctx context.Context, entry domain.WaitlistEntry) (bool, error) {
 	if err := ctx.Err(); err != nil {
@@ -45,7 +47,7 @@ func (r *MemoryWaitlistRepository) Count() int {
 }
 
 // Find returns a stored contact for tests and local inspection.
-func (r *MemoryWaitlistRepository) Find(kind, value string) (domain.WaitlistEntry, bool) {
+func (r *MemoryWaitlistRepository) Find(kind domain.WaitlistContactKind, value domain.WaitlistContactValue) (domain.WaitlistEntry, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entry, ok := r.entries[waitlistKey(kind, value)]

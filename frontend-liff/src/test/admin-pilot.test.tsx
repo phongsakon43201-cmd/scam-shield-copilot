@@ -54,6 +54,21 @@ describe("AdminPilotScreen", () => {
     );
   });
 
+  it("shows a labeled local test code when the OTP response includes dev_otp", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("{}", { status: 401 }));
+    vi.mocked(requestOtp).mockResolvedValue({
+      status: "sent", phone_e164: "+66815551111", expires_in_sec: 300, cooldown_sec: 60, dev_otp: "654321",
+    });
+
+    render(<AdminPilotScreen />);
+    await user.type(await screen.findByRole("textbox"), "0815551111");
+    await user.click(screen.getAllByRole("button")[0]);
+
+    expect(await screen.findByText(/รหัสทดสอบสำหรับเครื่องนี้:/)).toBeInTheDocument();
+    expect(await screen.findByText("654321")).toBeInTheDocument();
+  });
+
   it("shows a friendly access denied message after a 403", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response("{}", { status: 403 }),

@@ -31,6 +31,7 @@ export function AdminPilotScreen() {
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [otpRequested, setOtpRequested] = useState(false);
+  const [devOtp, setDevOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -69,7 +70,8 @@ export function AdminPilotScreen() {
     setBusy(true);
     setFormError("");
     try {
-      await requestOtp({ phone });
+      const response = await requestOtp({ phone });
+      setDevOtp(response.dev_otp ?? "");
       setOtpRequested(true);
     } catch (error) {
       setFormError(error instanceof ApiError && error.status === 400
@@ -115,6 +117,7 @@ export function AdminPilotScreen() {
             {busy ? "กำลังส่ง…" : otpRequested ? "ส่งรหัสอีกครั้ง" : "ส่งรหัส OTP"}
           </button>
           {otpRequested && <>
+            {devOtp && <p className="pilot-admin__test-code" role="status">รหัสทดสอบสำหรับเครื่องนี้: <strong>{devOtp}</strong></p>}
             <label htmlFor="pilot-otp">รหัส OTP</label>
             <input id="pilot-otp" autoComplete="one-time-code" inputMode="numeric" value={otp} onChange={(e) => setOtp(e.target.value)} required />
             <button type="submit" disabled={busy || !otp.trim()}>{busy ? "กำลังตรวจสอบ…" : "เข้าสู่ระบบ"}</button>

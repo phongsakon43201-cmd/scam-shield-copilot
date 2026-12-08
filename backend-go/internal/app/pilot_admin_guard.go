@@ -25,22 +25,26 @@ func pilotAdminPhoneGuard(guardians repository.GuardianRepository, rawAllowlist 
 	return func(c *fiber.Ctx) error {
 		guardianID, ok := middleware.GuardianIDFromLocals(c)
 		if !ok || guardians == nil {
-			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"code": "PILOT_ADMIN_REQUIRED", "message": "pilot administrator access is required"})
+			return pilotAdminRequired(c)
 		}
 		guardian, err := guardians.GetByID(c.UserContext(), guardianID)
 		if err != nil {
 			if errors.Is(err, domain.ErrNotFound) {
-				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"code": "PILOT_ADMIN_REQUIRED", "message": "pilot administrator access is required"})
+				return pilotAdminRequired(c)
 			}
 			return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"code": "PILOT_ADMIN_LOOKUP_FAILED", "message": "could not verify pilot administrator access"})
 		}
 		phone, err := service.NormalizeThaiE164(guardian.PhoneE164)
 		if err != nil {
-			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"code": "PILOT_ADMIN_REQUIRED", "message": "pilot administrator access is required"})
+			return pilotAdminRequired(c)
 		}
 		if _, ok := allowlist[phone]; !ok {
-			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"code": "PILOT_ADMIN_REQUIRED", "message": "pilot administrator access is required"})
+			return pilotAdminRequired(c)
 		}
 		return c.Next()
 	}
+}
+
+func pilotAdminRequired(c *fiber.Ctx) error {
+	return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"code": "PILOT_ADMIN_REQUIRED", "message": "pilot administrator access is required"})
 }

@@ -60,7 +60,7 @@ func NewWaitlistService(repo repository.WaitlistRepository, nowFn func() time.Ti
 }
 
 func (s *WaitlistService) Join(ctx context.Context, rawType, rawValue, note, ip string) (*WaitlistJoinResult, error) {
-	kind := strings.ToLower(strings.TrimSpace(rawType))
+	kind := domain.WaitlistContactKind(strings.ToLower(strings.TrimSpace(rawType)))
 	value, err := normalizeWaitlistContact(kind, rawValue)
 	if err != nil {
 		return nil, err
@@ -74,7 +74,7 @@ func (s *WaitlistService) Join(ctx context.Context, rawType, rawValue, note, ip 
 	}
 
 	now := s.nowFn().UTC()
-	if !s.allowSubmission(now, strings.TrimSpace(ip), kind+"\x00"+value) {
+	if !s.allowSubmission(now, strings.TrimSpace(ip), string(kind)+"\x00"+string(value)) {
 		return nil, ErrWaitlistRateLimited
 	}
 	inserted, err := s.repo.CreateOnce(ctx, domain.WaitlistEntry{
@@ -89,24 +89,24 @@ func (s *WaitlistService) Join(ctx context.Context, rawType, rawValue, note, ip 
 	return &WaitlistJoinResult{Status: "joined", Duplicate: !inserted}, nil
 }
 
-func normalizeWaitlistContact(kind, value string) (string, error) {
+func normalizeWaitlistContact(kind domain.WaitlistContactKind, value string) (domain.WaitlistContactValue, error) {
 	value = strings.TrimSpace(value)
 	switch kind {
-	case "phone":
+	case domain.WaitlistContactPhone:
 		if thaiMobileLocal.MatchString(value) {
-			return "+66" + value[1:], nil
+			return domain.WaitlistContactValue("+66" + value[1:]), nil
 		}
 		if thaiMobileE164.MatchString(value) {
-			return value, nil
+			return domain.WaitlistContactValue(value), nil
 		}
-	case "line":
+	case domain.WaitlistContactLine:
 		if lineIDPattern.MatchString(value) {
-			return value, nil
+			return domain.WaitlistContactValue(value), nil
 		}
-	case "email":
+	case domain.WaitlistContactEmail:
 		parsed, err := mail.ParseAddress(value)
 		if err == nil && parsed.Address == value && strings.Contains(value, "@") {
-			return strings.ToLower(value), nil
+			return domain.WaitlistContactValue(strings.ToLower(value)), nil
 		}
 	}
 	return "", ErrInvalidWaitlistContact
