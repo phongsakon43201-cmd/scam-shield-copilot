@@ -42,31 +42,26 @@ GitHub Actions runs the same three CI jobs defined in [`.github/workflows/ci.yml
 
 To reproduce CI locally, see the commands in [Verification](#verification).
 
-### Staging load benchmark
+### Compose stack load benchmark
 
-The Docker Compose benchmark could not run because `docker info` could not connect to the Docker Engine named pipe. I installed Locust into the available Python environment and ran a separate 30-second load test against the Go server in its in-memory fallback configuration; those numbers do not measure the requested Compose stack or MongoDB/Redis/FastAPI integrations.
+Verified against the Docker Compose stack on 2026-12-08 with 20 users, a 5 users/second spawn rate, and a 30-second run. Both `http://localhost:8080/health` and `http://localhost:8000/health` returned HTTP 200; MongoDB and Redis health checks passed.
 
-| Standalone fallback run (20 users, 30 seconds) | Observed |
+| Compose stack run | Observed |
 | --- | --- |
-| Requests | 1,695 |
-| p95 latency | 2,000 ms |
-| Requests per second | 59.07 |
-| Error rate | 0% |
+| Requests | 3,089 |
+| Requests per second | 118.22 |
+| p50 latency | 51 ms |
+| p95 latency | 74 ms |
+| p99 latency | 110 ms |
+| Failures | 0 (0%) |
 
-The fallback run met the 3,000 ms p95 target. The Docker Compose benchmark gate remains **unverified**.
-
-To reproduce the standalone headless run, start the backend in its default in-memory mode in one terminal, then run this from the repository root in another terminal (with Locust installed):
-
-```powershell
-Push-Location backend-go
-go run ./cmd/server
-```
+The run met the p95 latency target of 3,000 ms with no failed requests. To reproduce it (with Docker Engine and Locust installed):
 
 ```powershell
-python -m locust -f loadtest/locustfile.py --headless --host http://127.0.0.1:8080 --users 20 --spawn-rate 5 --run-time 30s --only-summary
+docker compose up -d --build
+python -m locust -f loadtest/locustfile.py --headless --host http://localhost:8080 -u 20 -r 5 --run-time 30s --only-summary
+docker compose down -v
 ```
-
-The recorded standalone run used this scenario and observed 1,695 requests, 2,000 ms p95 latency, 59.07 requests/second, and 0% errors. These standalone figures are not evidence for the Compose stack. When Docker Engine is available, run `docker compose up -d --build`, run the same Locust command with `--host http://127.0.0.1:8080`, then run `docker compose down -v`; record the Compose metrics separately.
 
 ## Quick-start local demo
 

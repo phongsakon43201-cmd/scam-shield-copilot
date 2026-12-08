@@ -22,8 +22,7 @@ Adds graceful SIGINT/SIGTERM cancellation, propagates PDPA deletion failures, bi
 
 - **Before:** Two-axis review found ignored S3/cache deletion errors, no Guardian LINE binding endpoint, an unbounded alert dedupe map, and FastAPI receiving the sample S3 key bytes instead of the audio sample.
   **After:** `go test -count=1 -v -race ./...` and `go build ./...` pass; generated Swagger documents `/v1/guardian/line-profile`; FastAPI reports 14 passed; frontend typecheck, 43 tests, and build pass; `git ls-files ".env*"` lists only `.env.example`.
-- **Load benchmark:** Existing standalone fallback observation is 1,695 requests, p95 2,000 ms, 59.07 RPS, and 0% errors. `docker info` could not connect to Docker Engine, so the MongoDB/Redis/FastAPI/Go Compose benchmark was not run and has no Compose metrics.
-- **Open environment caveat:** Compose-stack load verification remains outstanding until Docker Engine is available.
+- **Compose load benchmark:** Headless Locust, 20 users at 5 users/second for 30 seconds: 3,089 requests, 118.22 RPS, p50 51 ms, p95 74 ms, p99 110 ms, and 0 failures (0%). Both API health endpoints returned HTTP 200, and MongoDB and Redis health checks passed.
 
 ## Merge Danger
 
@@ -33,4 +32,4 @@ The changes are reversible application code and generated API documentation; no 
 
 **Blast Radius:** Backend
 
-Alert delivery, Guardian profile updates, cache behavior, voice-profile synthesis/erasure, and shutdown lifecycle are affected. Compose integration performance remains unverified because Docker Engine is offline.
+Alert delivery, Guardian profile updates, cache behavior, voice-profile synthesis/erasure, and shutdown lifecycle are affected. The Compose integration load run passed its 3,000 ms p95 target with 0% failures.

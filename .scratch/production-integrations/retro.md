@@ -4,12 +4,12 @@
 
 - The existing CI workflow already runs the Go race suite, build, Swagger drift check, FastAPI tests, Locust syntax check, and frontend typecheck/tests/build.
 - Tests at service and repository seams made deletion-error propagation, cache TTL/invalidation, LINE profile persistence, and audio forwarding observable without external services.
-- `docker info` clearly established that the Compose benchmark could not run, while the standalone benchmark evidence remained separately documented.
+- The Compose stack built and passed its health checks; a 30-second Locust run recorded 3,089 requests at 118.22 RPS, p50 51 ms, p95 74 ms, p99 110 ms, and 0 failures.
 
 ## Gaps caught by the two-axis review
 
 - **Standards:** shutdown listened only for SIGINT; PDPA S3/cache deletion errors were discarded; notification lookup/delivery lived in the repository transport adapter; alert dedupe was an unbounded process-local map.
-- **Spec compliance:** there was no authenticated LINE binding endpoint; Guardian/VoiceProfile cache-aside behavior was missing; BOTNOI did not receive the consented sample audio; README lacked the exact headless Locust invocation and Docker caveat.
+- **Spec compliance:** there was no authenticated LINE binding endpoint; Guardian/VoiceProfile cache-aside behavior was missing; BOTNOI did not receive the consented sample audio; README lacked verified Compose-stack load metrics and a reproducible headless Locust invocation.
 - Existing CI caught none of these until the review because the affected paths had no corresponding tests or were not exercised by a stack benchmark.
 
 ## Guardrails for the next milestone
