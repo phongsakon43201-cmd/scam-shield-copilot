@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { LiveAlertsScreen } from "./features/alerts/LiveAlertsScreen";
+import { AdminPilotScreen } from "./features/admin/AdminPilotScreen";
 import { LandingScreen } from "./features/landing/LandingScreen";
 import { OnboardingScreen } from "./features/onboarding/OnboardingScreen";
 import { QuotaScreen } from "./features/quota/QuotaScreen";
@@ -11,7 +12,7 @@ export type SetupStep = 1 | 2;
 export const SETUP_COMPLETE_STORAGE_KEY = "scam_shield_setup_complete";
 
 interface InitialRoute {
-  mode: "landing" | "setup" | "home";
+  mode: "admin" | "landing" | "setup" | "home";
   activeTab: HomeTab;
   setupComplete: boolean;
 }
@@ -27,6 +28,14 @@ export function resolveInitialRoute(
   const tabParam = params.get("tab");
   const checkoutParam = params.get("checkout");
   const normalizedHash = hash.replace(/^#/, "").toLowerCase();
+
+  if (pathname === "/admin/pilot") {
+    return {
+      mode: "admin",
+      activeTab: "alerts",
+      setupComplete: persistedSetupComplete,
+    };
+  }
 
   // LINE Critical Alert deep-link bypasses setup and opens Live Alerts directly
   if (alertParam === "1" || tabParam === "alerts" || normalizedHash === "alerts") {
@@ -105,7 +114,7 @@ export function App({ initialSetupComplete }: AppProps) {
     setupComplete,
   );
 
-  const [mode, setMode] = useState<"landing" | "setup" | "home">(initialRoute.mode);
+  const [mode, setMode] = useState<"admin" | "landing" | "setup" | "home">(initialRoute.mode);
   const [setupStep, setSetupStep] = useState<SetupStep>(1);
   const [activeTab, setActiveTab] = useState<HomeTab>(initialRoute.activeTab);
   const [showVoiceSettings, setShowVoiceSettings] = useState(false);
@@ -151,7 +160,9 @@ export function App({ initialSetupComplete }: AppProps) {
       <header className="app-header">
         <h1 className="app-brand">ผู้ช่วยกันมิจฉาชีพ</h1>
         <span className="status-chip">
-          {mode === "landing"
+          {mode === "admin"
+            ? "พื้นที่ทีมงาน"
+            : mode === "landing"
             ? "ดูแลคนที่คุณรัก"
             : mode === "setup"
               ? `ตั้งค่า ${setupStep}/2`
@@ -160,7 +171,9 @@ export function App({ initialSetupComplete }: AppProps) {
       </header>
 
       <main className="app-main">
-        {mode === "landing" ? (
+        {mode === "admin" ? (
+          <AdminPilotScreen />
+        ) : mode === "landing" ? (
           <LandingScreen onStartSetup={handleStartSetup} />
         ) : mode === "setup" ? (
           <>

@@ -149,6 +149,15 @@ describe("Hybrid Navigation Shell", () => {
     expect(screen.getByRole("button", { name: "เฝ้าระวัง" })).toHaveAttribute("aria-current", "page");
   });
 
+  it("routes /admin/pilot to the authenticated founder dashboard", async () => {
+    window.history.replaceState({}, "", "/admin/pilot");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 401 }));
+
+    render(<App initialSetupComplete />);
+
+    expect(await screen.findByRole("heading", { name: "เข้าสู่ระบบผู้ดูแลโครงการ" })).toBeInTheDocument();
+  });
+
   it("sends credentials: include and hits Swagger-aligned paths in apiClient", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(

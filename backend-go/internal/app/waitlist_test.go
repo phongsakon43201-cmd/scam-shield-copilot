@@ -69,6 +69,30 @@ func TestWaitlistPublicEndpointValidatesAndDeduplicates(t *testing.T) {
 	resp.Body.Close()
 }
 
+func TestWaitlistPublicEndpointAcceptsLineAndEmail(t *testing.T) {
+	waitlistRepo := repository.NewMemoryWaitlistRepository()
+	fiberApp := app.NewApp(app.Config{JWTSecret: testJWTSecret, WaitlistRepo: waitlistRepo})
+
+	for _, body := range []string{
+		`{"contact_type":"line","contact_value":"family.line_1"}`,
+		`{"contact_type":"email","contact_value":"pilot@example.com"}`,
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/v1/waitlist", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := fiberApp.Test(req, -1)
+		if err != nil {
+			t.Fatalf("request failed for %s: %v", body, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("request status for %s = %d, want 201", body, resp.StatusCode)
+		}
+	}
+	if got := waitlistRepo.Count(); got != 2 {
+		t.Fatalf("stored rows = %d, want 2", got)
+	}
+}
+
 func TestValidationSummaryPilotAdminPhoneGuard(t *testing.T) {
 	guardianRepo := repository.NewMemoryGuardianRepository()
 	guardian, err := guardianRepo.GetOrCreateByPhone(t.Context(), "+66812345678")
