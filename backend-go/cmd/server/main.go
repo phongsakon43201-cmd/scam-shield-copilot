@@ -42,10 +42,13 @@ func main() {
 	}
 
 	cfg := app.Config{
-		JWTSecret:       []byte(jwtSecret),
-		FrontendOrigin:  os.Getenv("FRONTEND_ORIGIN"),
-		StripeSecretKey: os.Getenv("STRIPE_SECRET_KEY"),
+		JWTSecret:        []byte(jwtSecret),
+		FrontendOrigin:   os.Getenv("FRONTEND_ORIGIN"),
+		PilotAdminPhones: os.Getenv("PILOT_ADMIN_PHONES"),
+		StripeSecretKey:  os.Getenv("STRIPE_SECRET_KEY"),
 	}
+	memoryWaitlist := repository.NewMemoryWaitlistRepository()
+	cfg.WaitlistRepo = memoryWaitlist
 
 	if stripeSecret := os.Getenv("STRIPE_WEBHOOK_SECRET"); stripeSecret != "" {
 		cfg.StripeWebhookSecret = []byte(stripeSecret)
@@ -82,6 +85,14 @@ func main() {
 		}
 		cfg.PhoneRepo = repository.NewMongoPhoneBindingAdapter(store)
 		db := client.Database("scam_shield")
+		waitlistCtx, waitlistCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		mongoWaitlist, waitlistErr := repository.NewMongoWaitlistRepository(waitlistCtx, db.Collection("waitlist"))
+		waitlistCancel()
+		if waitlistErr != nil {
+			log.Printf("MongoDB waitlist unavailable; using memory fallback: %v", waitlistErr)
+		} else {
+			cfg.WaitlistRepo = repository.NewFallbackWaitlistRepository(mongoWaitlist, memoryWaitlist)
+		}
 		indexCtx, indexCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		_, err = db.Collection("guardians").Indexes().CreateOne(indexCtx, mongo.IndexModel{Keys: bson.D{{Key: "phone_e164", Value: 1}}, Options: options.Index().SetUnique(true)})
 		if err == nil {

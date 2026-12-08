@@ -117,6 +117,12 @@ type OTPRepository interface {
 	Delete(ctx context.Context, phoneE164 string) error
 }
 
+// WaitlistRepository stores normalized public validation-pilot contact submissions.
+// CreateOnce returns inserted=false when the contact already exists.
+type WaitlistRepository interface {
+	CreateOnce(ctx context.Context, entry domain.WaitlistEntry) (inserted bool, err error)
+}
+
 // OTPSender delivers 6-digit OTP codes to a Guardian's phone number (SMS gateway or dev stub).
 type OTPSender interface {
 	SendOTP(ctx context.Context, phoneE164, code string) error

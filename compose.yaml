@@ -9,6 +9,7 @@ services:
       PORT: "8080"
       JWT_SECRET: "${JWT_SECRET:-dev-scam-shield-secret-change-in-prod}"
       FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-http://localhost:5173}"
+      PILOT_ADMIN_PHONES: "${PILOT_ADMIN_PHONES:-}"
       STRIPE_SECRET_KEY: "${STRIPE_SECRET_KEY:-}"
       STRIPE_WEBHOOK_SECRET: "${STRIPE_WEBHOOK_SECRET:-whsec_dev_scam_shield_secret}"
       MONGO_URI: "mongodb://mongo:27017/scam_shield"

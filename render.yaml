@@ -31,6 +31,8 @@ services:
           property: hostport
       - key: FRONTEND_ORIGIN
         value: https://scam-shield-liff.onrender.com
+      - key: PILOT_ADMIN_PHONES
+        sync: false
       - key: MONGO_URI
         sync: false
       - key: REDIS_ADDR
