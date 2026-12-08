@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -17,6 +18,7 @@ import (
 
 	"scam-shield-copilot/backend-go/internal/app"
 	"scam-shield-copilot/backend-go/internal/repository"
+	"scam-shield-copilot/backend-go/internal/service"
 )
 
 // @title           Scam-Shield Co-Pilot API
@@ -27,7 +29,7 @@ import (
 // @in              header
 // @name            Authorization
 func main() {
-	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
@@ -103,6 +105,7 @@ func main() {
 		cfg.PhoneRepo = repository.NewMemoryPhoneBindingRepository()
 	}
 
+	var redisStrings repository.RedisStringClient
 	if redisAddr := os.Getenv("REDIS_ADDR"); redisAddr != "" {
 		rdb := redis.NewClient(&redis.Options{Addr: redisAddr})
 		pingCtx, pingCancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -113,7 +116,13 @@ func main() {
 		}
 		defer func() { _ = rdb.Close() }()
 		cfg.CallerCache = repository.NewRedisCallerIDAdapter(repository.NewGoRedisStringClient(rdb))
-		redisStrings := repository.NewGoRedisStringClient(rdb)
+		redisStrings = repository.NewGoRedisStringClient(rdb)
+		if cfg.GuardianRepo != nil {
+			cfg.GuardianRepo = repository.NewRedisGuardianRepository(redisStrings, cfg.GuardianRepo)
+		}
+		if cfg.VoiceProfileRepo != nil {
+			cfg.VoiceProfileRepo = repository.NewRedisVoiceProfileRepository(redisStrings, cfg.VoiceProfileRepo)
+		}
 		cfg.VoiceProfileCache = repository.NewRedisVoiceProfileCache(redisStrings)
 		cfg.CooldownStore = repository.NewRedisCooldownStore(rdb)
 		quotaFallback := cfg.QuotaRepo
@@ -155,7 +164,8 @@ func main() {
 		if guardianRepo == nil {
 			guardianRepo = repository.NewMemoryGuardianRepository()
 		}
-		worker := repository.NewSQSAlertWorker(sqsClient, queueURL, guardianRepo, lineClient)
+		delivery := service.NewAlertDeliveryService(guardianRepo, lineClient, redisStrings)
+		worker := repository.NewSQSAlertWorker(sqsClient, queueURL, delivery)
 		go func() {
 			if err := worker.Run(rootCtx); err != nil {
 				log.Printf("alert worker stopped: %v", err)

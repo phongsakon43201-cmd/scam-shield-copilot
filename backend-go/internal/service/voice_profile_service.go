@@ -57,7 +57,7 @@ func NewVoiceProfileService(
 // CreateVoiceProfile verifies explicit PDPA Section 26 consent, uploads the 30s sample transiently
 // to S3, calls FastAPI synthesis, stores only the resulting warning .mp3 + metadata, and ALWAYS
 // deletes the raw 30s sample from S3 immediately via defer (on both success and synthesis failure).
-func (s *VoiceProfileService) CreateVoiceProfile(ctx context.Context, input CreateVoiceProfileInput) (*domain.VoiceProfile, error) {
+func (s *VoiceProfileService) CreateVoiceProfile(ctx context.Context, input CreateVoiceProfileInput) (created *domain.VoiceProfile, resultErr error) {
 	if strings.TrimSpace(input.GuardianID) == "" {
 		return nil, domain.ErrUnauthorized
 	}
@@ -82,11 +82,13 @@ func (s *VoiceProfileService) CreateVoiceProfile(ctx context.Context, input Crea
 	// PDPA Section 26 Zero Raw Sample Retention: ALWAYS delete the raw 30s sample immediately
 	// upon synthesis completion or error.
 	defer func() {
-		_ = s.storage.DeleteObject(context.Background(), sampleKey)
+		if deleteErr := s.storage.DeleteObject(context.Background(), sampleKey); deleteErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("failed to delete transient sample from storage: %w", deleteErr))
+		}
 	}()
 
 	// Call FastAPI voice synthesis client.
-	mp3Bytes, err := s.synthesizer.SynthesizeWarningMP3(ctx, input.GuardianID, sampleKey, warningText)
+	mp3Bytes, err := s.synthesizer.SynthesizeWarningMP3(ctx, input.GuardianID, sampleKey, warningText, input.SampleAudio)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", domain.ErrVoiceSynthesisFailed, err)
 	}
@@ -110,7 +112,9 @@ func (s *VoiceProfileService) CreateVoiceProfile(ctx context.Context, input Crea
 	}
 
 	if s.cache != nil {
-		_ = s.cache.SetWarningMP3Key(ctx, input.GuardianID, mp3Key, s.cacheTTL)
+		if err := s.cache.SetWarningMP3Key(ctx, input.GuardianID, mp3Key, s.cacheTTL); err != nil {
+			return profile, fmt.Errorf("failed to cache voice profile: %w", err)
+		}
 	}
 
 	return profile, nil
@@ -142,7 +146,9 @@ func (s *VoiceProfileService) EraseVoiceProfile(ctx context.Context, guardianID 
 	}
 
 	if s.cache != nil {
-		_ = s.cache.DeleteVoiceProfile(ctx, guardianID)
+		if err := s.cache.DeleteVoiceProfile(ctx, guardianID); err != nil {
+			return fmt.Errorf("failed to invalidate voice profile cache: %w", err)
+		}
 	}
 
 	return nil

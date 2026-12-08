@@ -132,18 +132,17 @@ func (f *fakeSQS) DeleteMessage(context.Context, *sqs.DeleteMessageInput, ...fun
 	return &sqs.DeleteMessageOutput{}, nil
 }
 
-type fakeGuardianLookup struct{}
+type acceptingAlertProcessor struct{ processed int }
 
-func (fakeGuardianLookup) GetByID(context.Context, string) (*domain.Guardian, error) {
-	return &domain.Guardian{ID: "g", LineUserID: "U123"}, nil
+func (p *acceptingAlertProcessor) ProcessAlert(context.Context, domain.AlertMessage) error {
+	p.processed++
+	return nil
 }
 
 func TestSQSWorkerConsumesAlertIdempotentlyAndStopsOnCancel(t *testing.T) {
-	var pushes atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { pushes.Add(1); w.WriteHeader(http.StatusOK) }))
-	defer srv.Close()
 	f := &fakeSQS{}
-	w := NewSQSAlertWorker(f, "queue", fakeGuardianLookup{}, NewLinePushClient("token", srv.URL, nil))
+	processor := &acceptingAlertProcessor{}
+	w := NewSQSAlertWorker(f, "queue", processor)
 	body, _ := json.Marshal(domain.AlertMessage{Type: domain.AlertTypeCriticalRisk, GuardianID: "g", CallID: "c", Message: "alert"})
 	message := types.Message{Body: aws.String(string(body)), ReceiptHandle: aws.String("receipt")}
 	if err := w.process(context.Background(), message); err != nil {
@@ -152,8 +151,8 @@ func TestSQSWorkerConsumesAlertIdempotentlyAndStopsOnCancel(t *testing.T) {
 	if err := w.process(context.Background(), message); err != nil {
 		t.Fatal(err)
 	}
-	if pushes.Load() != 1 || f.deleted != 2 {
-		t.Fatalf("pushes/deletes=%d/%d", pushes.Load(), f.deleted)
+	if processor.processed != 2 || f.deleted != 2 {
+		t.Fatalf("processed/deletes=%d/%d", processor.processed, f.deleted)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

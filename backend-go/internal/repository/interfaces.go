@@ -81,7 +81,7 @@ type ObjectStorage interface {
 
 // AISynthesizer abstracts the Python FastAPI voice synthesis client.
 type AISynthesizer interface {
-	SynthesizeWarningMP3(ctx context.Context, guardianID, sampleS3Key, warningText string) ([]byte, error)
+	SynthesizeWarningMP3(ctx context.Context, guardianID, sampleS3Key, warningText string, sampleAudio []byte) ([]byte, error)
 }
 
 // AIScorer abstracts the Python FastAPI real-time Thai utterance scam scoring client.
@@ -105,6 +105,7 @@ type GuardianRepository interface {
 	GetOrCreateByPhone(ctx context.Context, phoneE164 string) (*domain.Guardian, error)
 	GetByID(ctx context.Context, guardianID string) (*domain.Guardian, error)
 	MarkRealPaidConverted(ctx context.Context, guardianID string) error
+	UpdateLineUserID(ctx context.Context, guardianID, lineUserID string) error
 	IsRealPaidConverted(ctx context.Context, guardianID string) (bool, error)
 	ListAll(ctx context.Context) ([]domain.Guardian, error)
 }

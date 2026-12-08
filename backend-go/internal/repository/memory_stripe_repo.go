@@ -117,6 +117,19 @@ func (r *MemoryGuardianRepository) MarkRealPaidConverted(_ context.Context, guar
 	return nil
 }
 
+// UpdateLineUserID binds a Guardian's LINE recipient identifier.
+func (r *MemoryGuardianRepository) UpdateLineUserID(_ context.Context, guardianID, lineUserID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	g, ok := r.guardians[guardianID]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	g.LineUserID = lineUserID
+	r.guardians[guardianID] = g
+	return nil
+}
+
 // IsRealPaidConverted returns whether the Guardian has completed a real paid conversion.
 func (r *MemoryGuardianRepository) IsRealPaidConverted(_ context.Context, guardianID string) (bool, error) {
 	r.mu.RLock()

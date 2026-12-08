@@ -177,7 +177,7 @@ func NewStubAISynthesizer(err error) *StubAISynthesizer {
 }
 
 // SynthesizeWarningMP3 simulates FastAPI synthesizing a Thai warning .mp3 from the transient S3 sample.
-func (s *StubAISynthesizer) SynthesizeWarningMP3(_ context.Context, _ string, _ string, _ string) ([]byte, error) {
+func (s *StubAISynthesizer) SynthesizeWarningMP3(_ context.Context, _ string, _ string, _ string, _ []byte) ([]byte, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -202,16 +202,19 @@ func NewHTTPFastAPISynthesizer(baseURL string, client *http.Client) *HTTPFastAPI
 }
 
 // SynthesizeWarningMP3 calls FastAPI POST /ai/voice-profile/synthesize and decodes audio_mp3_base64.
-func (h *HTTPFastAPISynthesizer) SynthesizeWarningMP3(ctx context.Context, guardianID, sampleS3Key, warningText string) ([]byte, error) {
+func (h *HTTPFastAPISynthesizer) SynthesizeWarningMP3(ctx context.Context, guardianID, sampleS3Key, warningText string, sampleAudio []byte) ([]byte, error) {
 	samplePayload := sampleS3Key
-	if strings.TrimSpace(samplePayload) == "" {
+	if len(sampleAudio) == 0 && strings.TrimSpace(samplePayload) == "" {
 		samplePayload = "transient-voice-sample"
+	}
+	if len(sampleAudio) == 0 {
+		sampleAudio = []byte(samplePayload)
 	}
 
 	bodyBytes, err := json.Marshal(map[string]any{
 		"guardian_id":     guardianID,
 		"consent_granted": true,
-		"sample_base64":   base64.StdEncoding.EncodeToString([]byte(samplePayload)),
+		"sample_base64":   base64.StdEncoding.EncodeToString(sampleAudio),
 		"sample_s3_key":   sampleS3Key,
 		"warning_text":    warningText,
 	})

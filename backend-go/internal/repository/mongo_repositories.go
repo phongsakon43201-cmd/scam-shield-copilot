@@ -47,6 +47,15 @@ func (r *MongoGuardianRepository) MarkRealPaidConverted(ctx context.Context, id 
 	_, err := r.coll.UpdateOne(c, bson.M{"_id": id}, bson.M{"$set": bson.M{"real_paid_converted": true}, "$setOnInsert": bson.M{"created_at": time.Now().UTC()}}, options.Update().SetUpsert(true))
 	return err
 }
+func (r *MongoGuardianRepository) UpdateLineUserID(ctx context.Context, id, lineUserID string) error {
+	c, cancel := mongoQueryContext(ctx)
+	defer cancel()
+	res, err := r.coll.UpdateOne(c, bson.M{"_id": id}, bson.M{"$set": bson.M{"line_user_id": lineUserID}})
+	if err == nil && res.MatchedCount == 0 {
+		return domain.ErrNotFound
+	}
+	return err
+}
 func (r *MongoGuardianRepository) IsRealPaidConverted(ctx context.Context, id string) (bool, error) {
 	g, err := r.GetByID(ctx, id)
 	if errors.Is(err, domain.ErrNotFound) {

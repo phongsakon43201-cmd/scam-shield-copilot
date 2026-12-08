@@ -26,7 +26,138 @@ func CallerIDCacheKey(phoneE164 string) string {
 type RedisStringClient interface {
 	Get(ctx context.Context, key string) (string, error)
 	Set(ctx context.Context, key string, value string, ttl time.Duration) error
+	SetNX(ctx context.Context, key string, value string, ttl time.Duration) (bool, error)
 	Del(ctx context.Context, keys ...string) error
+}
+
+// RedisGuardianRepository implements a five-second cache-aside view of Guardian records.
+type RedisGuardianRepository struct {
+	cache RedisStringClient
+	store GuardianRepository
+	ttl   time.Duration
+}
+
+func NewRedisGuardianRepository(cache RedisStringClient, store GuardianRepository) *RedisGuardianRepository {
+	return &RedisGuardianRepository{cache: cache, store: store, ttl: 5 * time.Second}
+}
+func guardianCacheKey(id string) string { return "scamshield:guardian:" + id }
+func (r *RedisGuardianRepository) GetByID(ctx context.Context, id string) (*domain.Guardian, error) {
+	if raw, err := r.cache.Get(ctx, guardianCacheKey(id)); err == nil {
+		var g domain.Guardian
+		if json.Unmarshal([]byte(raw), &g) == nil {
+			return &g, nil
+		}
+	} else if !errors.Is(err, ErrCacheMiss) {
+		return nil, err
+	}
+	g, err := r.store.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if raw, marshalErr := json.Marshal(g); marshalErr == nil {
+		_ = r.cache.Set(ctx, guardianCacheKey(id), string(raw), r.ttl)
+	}
+	return g, nil
+}
+func (r *RedisGuardianRepository) invalidate(ctx context.Context, id string) error {
+	return r.cache.Del(ctx, guardianCacheKey(id), "scamshield:guardians:all")
+}
+func (r *RedisGuardianRepository) GetOrCreateByPhone(ctx context.Context, phone string) (*domain.Guardian, error) {
+	g, err := r.store.GetOrCreateByPhone(ctx, phone)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.invalidate(ctx, g.ID); err != nil {
+		return nil, err
+	}
+	return g, nil
+}
+func (r *RedisGuardianRepository) MarkRealPaidConverted(ctx context.Context, id string) error {
+	if err := r.store.MarkRealPaidConverted(ctx, id); err != nil {
+		return err
+	}
+	return r.invalidate(ctx, id)
+}
+func (r *RedisGuardianRepository) UpdateLineUserID(ctx context.Context, id, lineUserID string) error {
+	if err := r.store.UpdateLineUserID(ctx, id, lineUserID); err != nil {
+		return err
+	}
+	return r.invalidate(ctx, id)
+}
+func (r *RedisGuardianRepository) IsRealPaidConverted(ctx context.Context, id string) (bool, error) {
+	g, err := r.GetByID(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return g.RealPaidConverted, nil
+}
+func (r *RedisGuardianRepository) ListAll(ctx context.Context) ([]domain.Guardian, error) {
+	const key = "scamshield:guardians:all"
+	if raw, err := r.cache.Get(ctx, key); err == nil {
+		var guardians []domain.Guardian
+		if json.Unmarshal([]byte(raw), &guardians) == nil {
+			return guardians, nil
+		}
+	} else if !errors.Is(err, ErrCacheMiss) {
+		return nil, err
+	}
+	guardians, err := r.store.ListAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if raw, marshalErr := json.Marshal(guardians); marshalErr == nil {
+		_ = r.cache.Set(ctx, key, string(raw), r.ttl)
+	}
+	return guardians, nil
+}
+
+// RedisVoiceProfileRepository implements cache-aside for Mongo-backed VoiceProfile metadata.
+type RedisVoiceProfileRepository struct {
+	cache RedisStringClient
+	store VoiceProfileRepository
+	ttl   time.Duration
+}
+
+func NewRedisVoiceProfileRepository(cache RedisStringClient, store VoiceProfileRepository) *RedisVoiceProfileRepository {
+	return &RedisVoiceProfileRepository{cache: cache, store: store, ttl: 5 * time.Second}
+}
+func voiceProfileRecordKey(id string) string { return "scamshield:voice_profile_record:" + id }
+func (r *RedisVoiceProfileRepository) GetByGuardian(ctx context.Context, id string) (*domain.VoiceProfile, error) {
+	if raw, err := r.cache.Get(ctx, voiceProfileRecordKey(id)); err == nil {
+		var p domain.VoiceProfile
+		if json.Unmarshal([]byte(raw), &p) == nil {
+			return &p, nil
+		}
+	} else if !errors.Is(err, ErrCacheMiss) {
+		return nil, err
+	}
+	p, err := r.store.GetByGuardian(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if raw, marshalErr := json.Marshal(p); marshalErr == nil {
+		_ = r.cache.Set(ctx, voiceProfileRecordKey(id), string(raw), r.ttl)
+	}
+	return p, nil
+}
+func (r *RedisVoiceProfileRepository) Save(ctx context.Context, p domain.VoiceProfile) (*domain.VoiceProfile, error) {
+	saved, err := r.store.Save(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.cache.Del(ctx, voiceProfileRecordKey(p.GuardianID)); err != nil {
+		return nil, err
+	}
+	return saved, nil
+}
+func (r *RedisVoiceProfileRepository) DeleteByGuardian(ctx context.Context, id string) error {
+	if err := r.store.DeleteByGuardian(ctx, id); err != nil {
+		return err
+	}
+	return r.cache.Del(ctx, voiceProfileRecordKey(id))
 }
 
 // RedisCallerIDAdapter implements CallerIDCache against a Redis backend.
@@ -234,6 +365,11 @@ func (g *GoRedisStringClient) Get(ctx context.Context, key string) (string, erro
 // Set writes a string key to Redis with TTL.
 func (g *GoRedisStringClient) Set(ctx context.Context, key string, value string, ttl time.Duration) error {
 	return g.client.Set(ctx, key, value, ttl).Err()
+}
+
+// SetNX claims an idempotency key only when absent and expires it after ttl.
+func (g *GoRedisStringClient) SetNX(ctx context.Context, key string, value string, ttl time.Duration) (bool, error) {
+	return g.client.SetNX(ctx, key, value, ttl).Result()
 }
 
 // Del deletes one or more keys from Redis.

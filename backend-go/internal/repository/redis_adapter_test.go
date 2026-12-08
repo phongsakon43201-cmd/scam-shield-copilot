@@ -29,6 +29,12 @@ func (c *stringCache) Set(_ context.Context, k, v string, ttl time.Duration) err
 	c.ttl[k] = ttl
 	return nil
 }
+func (c *stringCache) SetNX(_ context.Context, k, v string, ttl time.Duration) (bool, error) {
+	if _, exists := c.values[k]; exists {
+		return false, nil
+	}
+	return true, c.Set(context.Background(), k, v, ttl)
+}
 func (c *stringCache) Del(_ context.Context, keys ...string) error {
 	c.deletes++
 	for _, k := range keys {
@@ -94,5 +100,55 @@ func TestRedisQuotaRepositoryCachesAndInvalidatesOnMutation(t *testing.T) {
 	}
 	if got.UsedSeconds != 1200 || got.LimitSeconds != q.LimitSeconds {
 		t.Fatalf("stale quota cache: %#v", got)
+	}
+}
+
+func TestRedisGuardianAndVoiceProfileRepositoriesUseTTLAndInvalidateWrites(t *testing.T) {
+	ctx := context.Background()
+	cache := newStringCache()
+	guardians := NewMemoryGuardianRepository()
+	g, err := guardians.GetOrCreateByPhone(ctx, "+66812345678")
+	if err != nil {
+		t.Fatal(err)
+	}
+	guardianRepo := NewRedisGuardianRepository(cache, guardians)
+	if _, err := guardianRepo.GetByID(ctx, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if cache.ttl[guardianCacheKey(g.ID)] != 5*time.Second {
+		t.Fatal("Guardian cache must use a five-second TTL")
+	}
+	if err := guardianRepo.UpdateLineUserID(ctx, g.ID, "U123"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.values[guardianCacheKey(g.ID)]; ok {
+		t.Fatal("Guardian write did not invalidate its Redis cache")
+	}
+
+	profiles := NewMemoryVoiceProfileRepository()
+	if _, err := profiles.Save(ctx, domain.VoiceProfile{GuardianID: g.ID, WarningMP3Key: "warning.mp3"}); err != nil {
+		t.Fatal(err)
+	}
+	voiceRepo := NewRedisVoiceProfileRepository(cache, profiles)
+	if _, err := voiceRepo.GetByGuardian(ctx, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if cache.ttl[voiceProfileRecordKey(g.ID)] != 5*time.Second {
+		t.Fatal("VoiceProfile cache must use a five-second TTL")
+	}
+	if _, err := voiceRepo.Save(ctx, domain.VoiceProfile{GuardianID: g.ID, WarningMP3Key: "warning-updated.mp3"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.values[voiceProfileRecordKey(g.ID)]; ok {
+		t.Fatal("VoiceProfile save did not invalidate its Redis cache")
+	}
+	if _, err := voiceRepo.GetByGuardian(ctx, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := voiceRepo.DeleteByGuardian(ctx, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.values[voiceProfileRecordKey(g.ID)]; ok {
+		t.Fatal("VoiceProfile write did not invalidate its Redis cache")
 	}
 }

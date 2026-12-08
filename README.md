@@ -44,7 +44,7 @@ To reproduce CI locally, see the commands in [Verification](#verification).
 
 ### Staging load benchmark
 
-The Docker Compose benchmark could not run because the Docker CLI could not connect to the Docker Engine named pipe. I installed Locust into the available Python environment and ran a separate 30-second load test against the Go server in its in-memory fallback configuration; those numbers do not measure the requested Compose stack or MongoDB/Redis/FastAPI integrations.
+The Docker Compose benchmark could not run because `docker info` could not connect to the Docker Engine named pipe. I installed Locust into the available Python environment and ran a separate 30-second load test against the Go server in its in-memory fallback configuration; those numbers do not measure the requested Compose stack or MongoDB/Redis/FastAPI integrations.
 
 | Standalone fallback run (20 users, 30 seconds) | Observed |
 | --- | --- |
@@ -54,6 +54,19 @@ The Docker Compose benchmark could not run because the Docker CLI could not conn
 | Error rate | 0% |
 
 The fallback run met the 3,000 ms p95 target. The Docker Compose benchmark gate remains **unverified**.
+
+To reproduce the standalone headless run, start the backend in its default in-memory mode in one terminal, then run this from the repository root in another terminal (with Locust installed):
+
+```powershell
+Push-Location backend-go
+go run ./cmd/server
+```
+
+```powershell
+python -m locust -f loadtest/locustfile.py --headless --host http://127.0.0.1:8080 --users 20 --spawn-rate 5 --run-time 30s --only-summary
+```
+
+The recorded standalone run used this scenario and observed 1,695 requests, 2,000 ms p95 latency, 59.07 requests/second, and 0% errors. These standalone figures are not evidence for the Compose stack. When Docker Engine is available, run `docker compose up -d --build`, run the same Locust command with `--host http://127.0.0.1:8080`, then run `docker compose down -v`; record the Compose metrics separately.
 
 ## Quick-start local demo
 

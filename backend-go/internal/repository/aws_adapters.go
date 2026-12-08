@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -120,49 +119,28 @@ func (c *LinePushClient) Push(ctx context.Context, lineUserID, message string) e
 	return nil
 }
 
-type LineRecipientRepository interface {
-	GetByID(context.Context, string) (*domain.Guardian, error)
+// AlertMessageProcessor performs Guardian lookup and notification delivery outside the transport adapter.
+type AlertMessageProcessor interface {
+	ProcessAlert(context.Context, domain.AlertMessage) error
 }
 
-// SQSAlertWorker consumes at-least-once alert jobs and pushes each logical alert once per process.
+// SQSAlertWorker consumes SQS alerts, delegates delivery, and acknowledges successful messages.
 type SQSAlertWorker struct {
 	client    SQSAPI
 	queueURL  string
-	guardians LineRecipientRepository
-	line      *LinePushClient
-	mu        sync.Mutex
-	processed map[string]struct{}
+	processor AlertMessageProcessor
 }
 
-func NewSQSAlertWorker(client SQSAPI, queueURL string, guardians LineRecipientRepository, line *LinePushClient) *SQSAlertWorker {
-	return &SQSAlertWorker{client: client, queueURL: queueURL, guardians: guardians, line: line, processed: make(map[string]struct{})}
-}
-func alertIdempotencyKey(msg domain.AlertMessage) string {
-	return fmt.Sprintf("%s:%s:%s:%d:%d", msg.Type, msg.GuardianID, msg.CallID, msg.UsedSeconds, msg.LimitSeconds)
+func NewSQSAlertWorker(client SQSAPI, queueURL string, processor AlertMessageProcessor) *SQSAlertWorker {
+	return &SQSAlertWorker{client: client, queueURL: queueURL, processor: processor}
 }
 func (w *SQSAlertWorker) process(ctx context.Context, raw types.Message) error {
 	var msg domain.AlertMessage
 	if err := json.Unmarshal([]byte(aws.ToString(raw.Body)), &msg); err != nil {
 		return err
 	}
-	key := alertIdempotencyKey(msg)
-	w.mu.Lock()
-	_, done := w.processed[key]
-	w.mu.Unlock()
-	if !done {
-		guardian, err := w.guardians.GetByID(ctx, msg.GuardianID)
-		if err != nil {
-			return err
-		}
-		if guardian.LineUserID == "" {
-			return errors.New("Guardian has no LINE recipient")
-		}
-		if err := w.line.Push(ctx, guardian.LineUserID, msg.Message); err != nil {
-			return err
-		}
-		w.mu.Lock()
-		w.processed[key] = struct{}{}
-		w.mu.Unlock()
+	if err := w.processor.ProcessAlert(ctx, msg); err != nil {
+		return err
 	}
 	_, err := w.client.DeleteMessage(ctx, &sqs.DeleteMessageInput{QueueUrl: aws.String(w.queueURL), ReceiptHandle: raw.ReceiptHandle})
 	return err

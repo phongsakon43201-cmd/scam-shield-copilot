@@ -56,7 +56,7 @@ func TestHTTPFastAPIClients_ScorerAndSynthesizer(t *testing.T) {
 				w.WriteHeader(http.StatusUnprocessableEntity)
 				return
 			}
-			if _, err := base64.StdEncoding.DecodeString(req.SampleBase64); err != nil {
+			if sample, err := base64.StdEncoding.DecodeString(req.SampleBase64); err != nil || string(sample) != "sample-audio-source" {
 				w.WriteHeader(http.StatusUnprocessableEntity)
 				return
 			}
@@ -87,7 +87,7 @@ func TestHTTPFastAPIClients_ScorerAndSynthesizer(t *testing.T) {
 	}
 
 	synth := repository.NewHTTPFastAPISynthesizer(srv.URL, srv.Client())
-	mp3Bytes, err := synth.SynthesizeWarningMP3(context.Background(), "guardian-http-1", "samples/guardian-http-1/sample.wav", "ระวังมิจฉาชีพ")
+	mp3Bytes, err := synth.SynthesizeWarningMP3(context.Background(), "guardian-http-1", "samples/guardian-http-1/sample.wav", "ระวังมิจฉาชีพ", []byte("sample-audio-source"))
 	if err != nil {
 		t.Fatalf("SynthesizeWarningMP3 failed: %v", err)
 	}

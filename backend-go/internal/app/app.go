@@ -199,6 +199,7 @@ func NewApp(cfg Config) *fiber.App {
 	telemetryHandler := handler.NewValidationTelemetryHandler(telemetryService)
 	authOTPHandler := handler.NewAuthOTPHandler(authOTPService)
 	quotaBillingHandler := handler.NewQuotaBillingHandler(quotaBillingService, devCheckoutEnabled)
+	lineProfileHandler := handler.NewGuardianLineProfileHandler(guardianRepo)
 
 	fiberApp := fiber.New(fiber.Config{
 		AppName: "Scam-Shield Co-Pilot Backend",
@@ -238,6 +239,7 @@ func NewApp(cfg Config) *fiber.App {
 	jwtMiddleware := middleware.NewJWTMiddleware(cfg.JWTSecret)
 	guardian := v1.Group("/guardian", jwtMiddleware)
 	guardian.Get("/quota", quotaBillingHandler.GetQuota)
+	guardian.Put("/line-profile", lineProfileHandler.BindLineProfile)
 	guardian.Post("/seniors/phones", phoneHandler.RegisterPhone)
 	guardian.Get("/seniors/phones", phoneHandler.ListPhones)
 	guardian.Post("/voice-profile", voiceHandler.CreateVoiceProfile)

@@ -122,6 +122,12 @@ definitions:
         example: invalid phone number format
         type: string
     type: object
+  handler.GuardianLineProfileRequest:
+    properties:
+      line_user_id:
+        example: U1234567890abcdef
+        type: string
+    type: object
   handler.HealthResponse:
     properties:
       service:
@@ -705,6 +711,48 @@ paths:
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
       summary: Record Guardian feedback for a ScreenedCall
+      tags:
+      - Guardian
+  /v1/guardian/line-profile:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Bearer JWT token
+        in: header
+        name: Authorization
+        required: true
+        type: string
+      - description: LINE profile binding
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.GuardianLineProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.Guardian'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      summary: Bind Guardian LINE profile
       tags:
       - Guardian
   /v1/guardian/quota:

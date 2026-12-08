@@ -109,7 +109,7 @@ def synthesize_voice_profile(
             response = httpx.post(
                 f"{base_url}/openapi/v1/generate_audio_clone",
                 headers={"Botnoi-Token": token, "Content-Type": "application/json"},
-                json={"text": warning_text, "speaker_id": guardian_id, "language": "th", "type_media": "mp3"},
+                json={"text": warning_text, "speaker_id": guardian_id, "language": "th", "type_media": "mp3", "audio_base64": sample_base64},
                 timeout=20.0,
             )
             response.raise_for_status()

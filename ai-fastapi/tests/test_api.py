@@ -355,7 +355,8 @@ def test_botnoi_voice_clone_sends_token_and_clone_payload(monkeypatch):
     assert resp.status_code == 200
     assert calls[0][0] == "https://botnoi.test/openapi/v1/generate_audio_clone"
     assert calls[0][1]["Botnoi-Token"] == "test-token"
-    assert calls[0][2] == {"text": "แม่ครับ วางสายก่อนนะครับ สายนี้น่าจะเป็นมิจฉาชีพ ห้ามโอนเงินเด็ดขาด", "speaker_id": "guardian_01", "language": "th", "type_media": "mp3"}
+    assert calls[0][2]["audio_base64"] == base64.b64encode(b"sample").decode()
+    assert calls[0][2] == {"text": "แม่ครับ วางสายก่อนนะครับ สายนี้น่าจะเป็นมิจฉาชีพ ห้ามโอนเงินเด็ดขาด", "speaker_id": "guardian_01", "language": "th", "type_media": "mp3", "audio_base64": base64.b64encode(b"sample").decode()}
     assert base64.b64decode(resp.json()["audio_mp3_base64"]) == b"ID3-botnoi-audio"
 
 

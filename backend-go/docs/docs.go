@@ -401,6 +401,70 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/guardian/line-profile": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Guardian"
+                ],
+                "summary": "Bind Guardian LINE profile",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bearer JWT token",
+                        "name": "Authorization",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "LINE profile binding",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.GuardianLineProfileRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/domain.Guardian"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/guardian/quota": {
             "get": {
                 "description": "Returns the authenticated Guardian's current monthly FairUseQuota usage, 25-minute limit, +5-minute Soft-Cap Grace Finish eligibility, and plan tier (creating the default 1500s quota if absent).",
@@ -1199,6 +1263,15 @@ const docTemplate = `{
                 "error": {
                     "type": "string",
                     "example": "invalid phone number format"
+                }
+            }
+        },
+        "handler.GuardianLineProfileRequest": {
+            "type": "object",
+            "properties": {
+                "line_user_id": {
+                    "type": "string",
+                    "example": "U1234567890abcdef"
                 }
             }
         },
