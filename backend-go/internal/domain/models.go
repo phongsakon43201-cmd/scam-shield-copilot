@@ -177,11 +177,11 @@ const (
 
 // OTPChallenge represents an active 6-digit phone OTP challenge for Guardian sign-in.
 type OTPChallenge struct {
-	PhoneE164       string    `json:"phone_e164"`
-	Code            string    `json:"code"`
-	SentAt          time.Time `json:"sent_at"`
-	ExpiresAt       time.Time `json:"expires_at"`
-	ResendAllowedAt time.Time `json:"resend_allowed_at"`
-	FailedAttempts  int       `json:"failed_attempts"`
-	Locked          bool      `json:"locked"`
+	PhoneE164       string    `json:"phone_e164" bson:"_id"`
+	Code            string    `json:"code" bson:"code"`
+	SentAt          time.Time `json:"sent_at" bson:"sent_at"`
+	ExpiresAt       time.Time `json:"expires_at" bson:"expires_at"`
+	ResendAllowedAt time.Time `json:"resend_allowed_at" bson:"resend_allowed_at"`
+	FailedAttempts  int       `json:"failed_attempts" bson:"failed_attempts"`
+	Locked          bool      `json:"locked" bson:"locked"`
 }

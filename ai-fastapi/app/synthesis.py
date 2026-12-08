@@ -3,6 +3,9 @@ import binascii
 from dataclasses import dataclass
 import hashlib
 import io
+import os
+
+import httpx
 
 
 # Minimal valid MPEG-1 Layer 3 frame (128 kbps, 44.1 kHz, Mono, ~26.12 ms per frame).
@@ -20,6 +23,32 @@ class SynthesisResult:
     audio_mp3_base64: str
     duration_sec: float
     content_type: str = "audio/mpeg"
+
+
+def synthesize_gensub_live(text: str) -> bytes:
+    """Call the configured GenSub Live endpoint, or create a deterministic MP3 fallback."""
+    url = os.getenv("GENSUB_LIVE_URL", "").strip()
+    if url:
+        headers = {"Content-Type": "application/json"}
+        token = os.getenv("GENSUB_API_TOKEN", "").strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        response = httpx.post(url, headers=headers, json={"text": text}, timeout=20.0)
+        response.raise_for_status()
+        if response.headers.get("content-type", "").startswith("audio/"):
+            return response.content
+        payload = response.json()
+        if payload.get("audio_base64"):
+            return base64.b64decode(payload["audio_base64"], validate=True)
+        if payload.get("audio_url"):
+            audio = httpx.get(payload["audio_url"], timeout=20.0)
+            audio.raise_for_status()
+            return audio.content
+        raise ValueError("GenSub Live response must contain audio_base64, audio_url, or audio bytes")
+
+    digest = hashlib.sha256(text.encode("utf-8")).digest()
+    frame_payload = (digest * ((_MP3_FRAME_SIZE // len(digest)) + 1))[:_MP3_FRAME_SIZE - len(_MP3_FRAME_HEADER)]
+    return _build_id3v2_header("gensub-fallback") + (_MP3_FRAME_HEADER + frame_payload) * _DEFAULT_WARNING_FRAMES
 
 
 def _build_id3v2_header(profile_id: str) -> bytes:
@@ -70,8 +99,37 @@ def synthesize_voice_profile(
         del raw_bytes
 
     voice_profile_id = f"vp_{guardian_id}_{digest[:12]}"
+    duration_sec = round(_DEFAULT_WARNING_FRAMES * _MP3_FRAME_DURATION_SEC, 2)
 
-    # Construct valid MP3-framed warning audio strictly in memory.
+    token = os.getenv("BOTNOI_API_TOKEN", "").strip()
+    if token:
+        base_url = os.getenv("BOTNOI_API_BASE_URL", "https://api-voice.botnoi.ai").rstrip("/")
+        warning_text = "แม่ครับ วางสายก่อนนะครับ สายนี้น่าจะเป็นมิจฉาชีพ ห้ามโอนเงินเด็ดขาด"
+        try:
+            response = httpx.post(
+                f"{base_url}/openapi/v1/generate_audio_clone",
+                headers={"Botnoi-Token": token, "Content-Type": "application/json"},
+                json={"text": warning_text, "speaker_id": guardian_id, "language": "th", "type_media": "mp3"},
+                timeout=20.0,
+            )
+            response.raise_for_status()
+            result = response.json()
+            audio_url = result.get("audio_url")
+            if not audio_url:
+                raise ValueError("BOTNOI response did not include audio_url")
+            audio_response = httpx.get(audio_url, timeout=20.0)
+            audio_response.raise_for_status()
+            audio_b64 = base64.b64encode(audio_response.content).decode("ascii")
+            return SynthesisResult(
+                voice_profile_id=voice_profile_id,
+                guardian_id=guardian_id,
+                audio_mp3_base64=audio_b64,
+                duration_sec=duration_sec,
+            )
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            raise RuntimeError(f"BOTNOI voice synthesis failed: {exc}") from exc
+
+    # Construct valid MP3-framed warning audio strictly in memory when BOTNOI is not configured.
     mp3_buffer = io.BytesIO()
     try:
         mp3_buffer.write(_build_id3v2_header(voice_profile_id))
@@ -86,7 +144,6 @@ def synthesize_voice_profile(
     finally:
         mp3_buffer.close()
 
-    duration_sec = round(_DEFAULT_WARNING_FRAMES * _MP3_FRAME_DURATION_SEC, 2)
     return SynthesisResult(
         voice_profile_id=voice_profile_id,
         guardian_id=guardian_id,

@@ -4,10 +4,14 @@ import (
 	"context"
 	"log"
 	"os"
+	"os/signal"
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	"github.com/redis/go-redis/v9"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
@@ -23,6 +27,8 @@ import (
 // @in              header
 // @name            Authorization
 func main() {
+	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
 		jwtSecret = "dev-scam-shield-secret-change-in-prod"
@@ -73,6 +79,25 @@ func main() {
 			log.Fatalf("failed to initialize MongoDriverPhoneStore: %v", err)
 		}
 		cfg.PhoneRepo = repository.NewMongoPhoneBindingAdapter(store)
+		db := client.Database("scam_shield")
+		indexCtx, indexCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_, err = db.Collection("guardians").Indexes().CreateOne(indexCtx, mongo.IndexModel{Keys: bson.D{{Key: "phone_e164", Value: 1}}, Options: options.Index().SetUnique(true)})
+		if err == nil {
+			_, err = db.Collection("voice_profiles").Indexes().CreateOne(indexCtx, mongo.IndexModel{Keys: bson.D{{Key: "guardian_id", Value: 1}}, Options: options.Index().SetUnique(true)})
+		}
+		if err == nil {
+			_, err = db.Collection("fair_use_quotas").Indexes().CreateOne(indexCtx, mongo.IndexModel{Keys: bson.D{{Key: "guardian_id", Value: 1}, {Key: "month_key", Value: 1}}, Options: options.Index().SetUnique(true)})
+		}
+		indexCancel()
+		if err != nil {
+			log.Fatalf("failed to create MongoDB indexes: %v", err)
+		}
+		cfg.GuardianRepo = repository.NewMongoGuardianRepository(db.Collection("guardians"))
+		cfg.VoiceProfileRepo = repository.NewMongoVoiceProfileRepository(db.Collection("voice_profiles"))
+		cfg.CallRepo = repository.NewMongoScreenedCallRepository(db.Collection("screened_calls"))
+		cfg.StripeEventRepo = repository.NewMongoStripeEventRepository(db.Collection("stripe_events"))
+		cfg.OTPRepo = repository.NewMongoOTPRepository(db.Collection("otp_challenges"))
+		cfg.QuotaRepo = repository.NewMongoFairUseQuotaRepository(db.Collection("fair_use_quotas"))
 		log.Printf("Wired MongoPhoneBindingAdapter")
 	} else {
 		cfg.PhoneRepo = repository.NewMemoryPhoneBindingRepository()
@@ -88,15 +113,72 @@ func main() {
 		}
 		defer func() { _ = rdb.Close() }()
 		cfg.CallerCache = repository.NewRedisCallerIDAdapter(repository.NewGoRedisStringClient(rdb))
+		redisStrings := repository.NewGoRedisStringClient(rdb)
+		cfg.VoiceProfileCache = repository.NewRedisVoiceProfileCache(redisStrings)
+		cfg.CooldownStore = repository.NewRedisCooldownStore(rdb)
+		quotaFallback := cfg.QuotaRepo
+		if quotaFallback == nil {
+			quotaFallback = repository.NewMemoryFairUseQuotaRepository()
+		}
+		cfg.QuotaRepo = repository.NewRedisFairUseQuotaRepository(redisStrings, quotaFallback)
+		otpFallback := cfg.OTPRepo
+		if otpFallback == nil {
+			otpFallback = repository.NewMemoryOTPRepository(nil)
+		}
+		cfg.OTPRepo = repository.NewRedisOTPRepository(redisStrings, otpFallback)
 		log.Printf("Wired RedisCallerIDAdapter at %s", redisAddr)
 	} else {
 		cfg.CallerCache = repository.NewMemoryCallerIDCache()
 	}
 
+	awsEndpoint := os.Getenv("AWS_ENDPOINT_URL")
+	if bucket := os.Getenv("AWS_S3_BUCKET"); bucket != "" {
+		awsCfg, err := repository.NewAWSConfig(rootCtx, os.Getenv("AWS_REGION"), awsEndpoint)
+		if err != nil {
+			log.Fatalf("failed to configure AWS: %v", err)
+		}
+		s3Client := s3.NewFromConfig(awsCfg, func(o *s3.Options) { o.UsePathStyle = true })
+		cfg.ObjectStorage = repository.NewAWSS3ObjectStorage(s3Client, bucket)
+		log.Printf("Wired AWS S3 object storage")
+	}
+
+	queueURL := os.Getenv("AWS_SQS_QUEUE_URL")
+	if queueURL != "" {
+		awsCfg, err := repository.NewAWSConfig(rootCtx, os.Getenv("AWS_REGION"), awsEndpoint)
+		if err != nil {
+			log.Fatalf("failed to configure AWS SQS: %v", err)
+		}
+		sqsClient := sqs.NewFromConfig(awsCfg)
+		cfg.AlertQueue = repository.NewAWSSQSAlertQueue(sqsClient, queueURL)
+		lineClient := repository.NewLinePushClient(os.Getenv("LINE_CHANNEL_ACCESS_TOKEN"), os.Getenv("LINE_API_BASE_URL"), nil)
+		guardianRepo := cfg.GuardianRepo
+		if guardianRepo == nil {
+			guardianRepo = repository.NewMemoryGuardianRepository()
+		}
+		worker := repository.NewSQSAlertWorker(sqsClient, queueURL, guardianRepo, lineClient)
+		go func() {
+			if err := worker.Run(rootCtx); err != nil {
+				log.Printf("alert worker stopped: %v", err)
+			}
+		}()
+		log.Printf("Started SQS alert worker")
+	}
+
 	fiberApp := app.NewApp(cfg)
 
 	log.Printf("Scam-Shield Co-Pilot Go Fiber server listening on :%s", port)
-	if err := fiberApp.Listen(":" + port); err != nil {
-		log.Fatalf("server exited with error: %v", err)
+	serverErr := make(chan error, 1)
+	go func() { serverErr <- fiberApp.Listen(":" + port) }()
+	select {
+	case err := <-serverErr:
+		if err != nil {
+			log.Fatalf("server exited with error: %v", err)
+		}
+	case <-rootCtx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := fiberApp.ShutdownWithContext(shutdownCtx); err != nil {
+			log.Printf("server shutdown error: %v", err)
+		}
 	}
 }

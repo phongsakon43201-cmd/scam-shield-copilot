@@ -4,6 +4,9 @@
 
 Scam-Shield Co-Pilot is a real-time phone scam screening system for older adults and their families. A ProtectedSenior opts into screening by starting a Trigger-Only SIP 3-Way Call Bridge; the system scores caller utterances and sends live risk events to the Guardian, escalating only when risk warrants an intervention.
 
+- **Live staging demo:** [https://scam-shield-liff.onrender.com](https://scam-shield-liff.onrender.com)
+- **Live Swagger API:** [https://scam-shield-api-gvar.onrender.com/swagger/index.html](https://scam-shield-api-gvar.onrender.com/swagger/index.html)
+
 ## Product and business highlights
 
 - **Intervene during the call:** Trigger-Only screening starts through the SIP 3-Way Call Bridge. Risk scoring is real time, with Guardian alerts and a consented voice warning for high-risk calls.
@@ -38,6 +41,19 @@ GitHub Actions runs the same three CI jobs defined in [`.github/workflows/ci.yml
 - **`frontend-liff`:** `npm run typecheck` (`tsc --noEmit`), `npm run test` (35 Vitest/React Testing Library tests), and `npm run build` (Vite production build).
 
 To reproduce CI locally, see the commands in [Verification](#verification).
+
+### Staging load benchmark
+
+The Docker Compose benchmark could not run because the Docker CLI could not connect to the Docker Engine named pipe. I installed Locust into the available Python environment and ran a separate 30-second load test against the Go server in its in-memory fallback configuration; those numbers do not measure the requested Compose stack or MongoDB/Redis/FastAPI integrations.
+
+| Standalone fallback run (20 users, 30 seconds) | Observed |
+| --- | --- |
+| Requests | 1,695 |
+| p95 latency | 2,000 ms |
+| Requests per second | 59.07 |
+| Error rate | 0% |
+
+The fallback run met the 3,000 ms p95 target. The Docker Compose benchmark gate remains **unverified**.
 
 ## Quick-start local demo
 

@@ -3,6 +3,7 @@ import builtins
 import os
 from pathlib import Path
 import tempfile
+import httpx
 
 import pytest
 from fastapi.testclient import TestClient
@@ -330,3 +331,73 @@ def test_voice_profile_synthesize_in_memory_zero_disk_writes(monkeypatch):
     assert len(mp3_bytes) > 128
     # Valid MP3 container starts with ID3v2 header or MPEG frame sync (0xFF 0xFB)
     assert mp3_bytes.startswith(b"ID3") or mp3_bytes[:2] == b"\xff\xfb"
+
+
+def test_botnoi_voice_clone_sends_token_and_clone_payload(monkeypatch):
+    monkeypatch.setenv("BOTNOI_API_TOKEN", "test-token")
+    monkeypatch.setenv("BOTNOI_API_BASE_URL", "https://botnoi.test")
+    calls = []
+
+    def fake_post(url, *, headers, json, timeout):
+        calls.append((url, headers, json, timeout))
+        return httpx.Response(200, json={"audio_url": "https://audio.test/warning.mp3"}, request=httpx.Request("POST", url))
+
+    def fake_get(url, *, timeout):
+        calls.append((url, timeout))
+        return httpx.Response(200, content=b"ID3-botnoi-audio", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr(httpx, "get", fake_get)
+    resp = client.post("/ai/voice-profile/synthesize", json={
+        "guardian_id": "guardian_01", "consent_granted": True,
+        "sample_base64": base64.b64encode(b"sample").decode(),
+    })
+    assert resp.status_code == 200
+    assert calls[0][0] == "https://botnoi.test/openapi/v1/generate_audio_clone"
+    assert calls[0][1]["Botnoi-Token"] == "test-token"
+    assert calls[0][2] == {"text": "แม่ครับ วางสายก่อนนะครับ สายนี้น่าจะเป็นมิจฉาชีพ ห้ามโอนเงินเด็ดขาด", "speaker_id": "guardian_01", "language": "th", "type_media": "mp3"}
+    assert base64.b64decode(resp.json()["audio_mp3_base64"]) == b"ID3-botnoi-audio"
+
+
+def test_botnoi_errors_are_reported_as_synthesis_failure(monkeypatch):
+    monkeypatch.setenv("BOTNOI_API_TOKEN", "test-token")
+    monkeypatch.setenv("BOTNOI_API_BASE_URL", "https://botnoi.test")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: httpx.Response(503))
+    resp = client.post("/ai/voice-profile/synthesize", json={
+        "guardian_id": "guardian_01", "consent_granted": True,
+        "sample_base64": base64.b64encode(b"sample").decode(),
+    })
+    assert resp.status_code == 502
+
+
+def test_voice_clone_falls_back_without_botnoi_token(monkeypatch):
+    monkeypatch.delenv("BOTNOI_API_TOKEN", raising=False)
+    resp = client.post("/ai/voice-profile/synthesize", json={
+        "guardian_id": "guardian_01", "consent_granted": True,
+        "sample_base64": base64.b64encode(b"sample").decode(),
+    })
+    assert resp.status_code == 200
+    assert base64.b64decode(resp.json()["audio_mp3_base64"]).startswith(b"ID3")
+
+
+def test_gensub_live_uses_configured_endpoint_and_token(monkeypatch):
+    monkeypatch.setenv("GENSUB_LIVE_URL", "https://gensub.test/live")
+    monkeypatch.setenv("GENSUB_API_TOKEN", "gensub-secret")
+    calls = []
+
+    def fake_post(url, *, headers, json, timeout):
+        calls.append((url, headers, json))
+        return httpx.Response(200, json={"audio_base64": base64.b64encode(b"live-audio").decode()}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    resp = client.post("/ai/gensub/live", json={"text": "warning"})
+    assert resp.status_code == 200
+    assert calls[0] == ("https://gensub.test/live", {"Content-Type": "application/json", "Authorization": "Bearer gensub-secret"}, {"text": "warning"})
+    assert base64.b64decode(resp.json()["audio_base64"]) == b"live-audio"
+
+
+def test_gensub_live_falls_back_when_unconfigured(monkeypatch):
+    monkeypatch.delenv("GENSUB_LIVE_URL", raising=False)
+    resp = client.post("/ai/gensub/live", json={"text": "warning"})
+    assert resp.status_code == 200
+    assert base64.b64decode(resp.json()["audio_base64"]).startswith(b"ID3")
