@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import "./styles/tokens.css";
 import "./styles/global.css";
 import { App } from "./App";
+import { initLiffIfConfigured } from "./lib/liff";
+
+void initLiffIfConfigured();
 
 const rootEl = document.getElementById("root");
 if (rootEl) {

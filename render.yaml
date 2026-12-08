@@ -1,0 +1,65 @@
+services:
+  - type: web
+    name: scam-shield-ai
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Containerfile.ai
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: LOG_LEVEL
+        value: info
+      - key: BOTNOI_API_TOKEN
+        sync: false
+
+  - type: web
+    name: scam-shield-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Containerfile.go
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_FASTAPI_URL
+        fromService:
+          name: scam-shield-ai
+          type: web
+          property: hostport
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: MONGO_URI
+        sync: false
+      - key: REDIS_ADDR
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: LINE_CHANNEL_ACCESS_TOKEN
+        sync: false
+      - key: LINE_CHANNEL_SECRET
+        sync: false
+
+  - type: web
+    name: scam-shield-liff
+    runtime: static
+    rootDir: frontend-liff
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_LIFF_ID
+        sync: false
+      - key: VITE_API_BASE_URL
+        value: ""
+    routes:
+      # Update this host if scam-shield-api is renamed on Render.
+      - type: rewrite
+        source: /v1/*
+        destination: https://scam-shield-api.onrender.com/v1/*
+      - type: rewrite
+        source: /*
+        destination: /index.html

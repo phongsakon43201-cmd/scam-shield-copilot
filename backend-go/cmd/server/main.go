@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -43,6 +44,9 @@ func main() {
 	}
 
 	if aiFastAPIURL := os.Getenv("AI_FASTAPI_URL"); aiFastAPIURL != "" {
+		if !strings.HasPrefix(aiFastAPIURL, "http://") && !strings.HasPrefix(aiFastAPIURL, "https://") {
+			aiFastAPIURL = "http://" + aiFastAPIURL
+		}
 		cfg.AIScorer = repository.NewHTTPFastAPIScorer(aiFastAPIURL, nil)
 		cfg.AISynthesizer = repository.NewHTTPFastAPISynthesizer(aiFastAPIURL, nil)
 		log.Printf("Wired HTTPFastAPIScorer and HTTPFastAPISynthesizer to %s", aiFastAPIURL)
