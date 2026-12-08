@@ -1025,6 +1025,64 @@
                 }
             }
         },
+        "/v1/waitlist": {
+            "post": {
+                "description": "Accepts Thai mobile phone, LINE ID, or email contacts. Repeated normalized contacts are idempotent; requests are rate-limited by IP and contact.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Waitlist"
+                ],
+                "summary": "Join the validation pilot waitlist",
+                "parameters": [
+                    {
+                        "description": "Waitlist contact",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.WaitlistRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Contact already exists",
+                        "schema": {
+                            "$ref": "#/definitions/service.WaitlistJoinResult"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/service.WaitlistJoinResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.WaitlistErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/handler.WaitlistErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handler.WaitlistErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/webhooks/stripe": {
             "post": {
                 "description": "Verifies Stripe HMAC-SHA256 signature and records event.id uniquely before crediting FairUseQuota (Plus 60-minute plan or minute top-up) and marking the Guardian as RealPaidConverted. Duplicate deliveries return 200 without double-crediting.",
@@ -1545,6 +1603,36 @@
                 }
             }
         },
+        "handler.WaitlistErrorResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "INVALID_CONTACT"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "contact is invalid"
+                }
+            }
+        },
+        "handler.WaitlistRequest": {
+            "type": "object",
+            "properties": {
+                "contact_type": {
+                    "type": "string",
+                    "example": "phone"
+                },
+                "contact_value": {
+                    "type": "string",
+                    "example": "0812345678"
+                },
+                "note": {
+                    "type": "string",
+                    "example": "I would like to join the pilot"
+                }
+            }
+        },
         "service.BillingCheckoutResult": {
             "type": "object",
             "properties": {
@@ -1710,6 +1798,19 @@
                 "token": {
                     "type": "string",
                     "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                }
+            }
+        },
+        "service.WaitlistJoinResult": {
+            "type": "object",
+            "properties": {
+                "duplicate": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "status": {
+                    "type": "string",
+                    "example": "joined"
                 }
             }
         }

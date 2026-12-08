@@ -324,6 +324,27 @@ definitions:
         example: voice-profiles/guardian-123/warning.mp3
         type: string
     type: object
+  handler.WaitlistErrorResponse:
+    properties:
+      code:
+        example: INVALID_CONTACT
+        type: string
+      message:
+        example: contact is invalid
+        type: string
+    type: object
+  handler.WaitlistRequest:
+    properties:
+      contact_type:
+        example: phone
+        type: string
+      contact_value:
+        example: "0812345678"
+        type: string
+      note:
+        example: I would like to join the pilot
+        type: string
+    type: object
   service.BillingCheckoutResult:
     properties:
       checkout_url:
@@ -440,6 +461,15 @@ definitions:
         $ref: '#/definitions/domain.Guardian'
       token:
         example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        type: string
+    type: object
+  service.WaitlistJoinResult:
+    properties:
+      duplicate:
+        example: false
+        type: boolean
+      status:
+        example: joined
         type: string
     type: object
 info:
@@ -1147,6 +1177,45 @@ paths:
       summary: Get 14-day B2C validation KPI summary
       tags:
       - Validation
+  /v1/waitlist:
+    post:
+      consumes:
+      - application/json
+      description: Accepts Thai mobile phone, LINE ID, or email contacts. Repeated
+        normalized contacts are idempotent; requests are rate-limited by IP and contact.
+      parameters:
+      - description: Waitlist contact
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.WaitlistRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Contact already exists
+          schema:
+            $ref: '#/definitions/service.WaitlistJoinResult'
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/service.WaitlistJoinResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.WaitlistErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/handler.WaitlistErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.WaitlistErrorResponse'
+      summary: Join the validation pilot waitlist
+      tags:
+      - Waitlist
   /v1/webhooks/stripe:
     post:
       consumes:

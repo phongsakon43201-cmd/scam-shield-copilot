@@ -48,6 +48,7 @@ type Config struct {
 	StripeWebhookSecret []byte
 	StripeSecretKey     string
 	FrontendOrigin      string
+	PilotAdminPhones    string
 	NowFn               func() time.Time
 	PhoneRepo           repository.PhoneBindingRepository
 	CallerCache         repository.CallerIDCache
@@ -66,6 +67,7 @@ type Config struct {
 	OTPRepo             repository.OTPRepository
 	OTPSender           repository.OTPSender
 	CheckoutCreator     repository.CheckoutSessionCreator
+	WaitlistRepo        repository.WaitlistRepository
 }
 
 // NewApp constructs and wires the 5-layer Go Fiber application for both cmd/server and app.Test().
@@ -200,6 +202,11 @@ func NewApp(cfg Config) *fiber.App {
 	authOTPHandler := handler.NewAuthOTPHandler(authOTPService)
 	quotaBillingHandler := handler.NewQuotaBillingHandler(quotaBillingService, devCheckoutEnabled)
 	lineProfileHandler := handler.NewGuardianLineProfileHandler(guardianRepo)
+	waitlistRepo := cfg.WaitlistRepo
+	if waitlistRepo == nil {
+		waitlistRepo = repository.NewMemoryWaitlistRepository()
+	}
+	waitlistHandler := handler.NewWaitlistHandler(service.NewWaitlistService(waitlistRepo, cfg.NowFn))
 
 	fiberApp := fiber.New(fiber.Config{
 		AppName: "Scam-Shield Co-Pilot Backend",
@@ -218,6 +225,7 @@ func NewApp(cfg Config) *fiber.App {
 
 	// v1 API
 	v1 := fiberApp.Group("/v1")
+	v1.Post("/waitlist", waitlistHandler.Join)
 
 	// Guardian Phone OTP Authentication (public)
 	auth := v1.Group("/auth")
@@ -253,7 +261,7 @@ func NewApp(cfg Config) *fiber.App {
 
 	// 14-day B2C validation telemetry summary (authenticated)
 	validation := v1.Group("/validation", jwtMiddleware)
-	validation.Get("/summary", telemetryHandler.GetValidationSummary)
+	validation.Get("/summary", pilotAdminPhoneGuard(guardianRepo, cfg.PilotAdminPhones), telemetryHandler.GetValidationSummary)
 
 	return fiberApp
 }
