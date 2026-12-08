@@ -33,6 +33,51 @@ if (-not (Test-Path (Join-Path $FrontendDir "package.json"))) {
 }
 
 $ShellExe = if (Get-Command pwsh -ErrorAction SilentlyContinue) { "pwsh" } else { "powershell.exe" }
+$Ports = @(8000, 8080, 5173)
+$StartupTimeoutSeconds = 120
+
+function Stop-PortListeners {
+    param([Parameter(Mandatory = $true)][int[]]$Ports)
+
+    foreach ($port in $Ports) {
+        $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)
+        foreach ($listener in $listeners) {
+            $ownerPid = [int]$listener.OwningProcess
+            if ($ownerPid -and $ownerPid -ne $PID) {
+                $process = Get-Process -Id $ownerPid -ErrorAction SilentlyContinue
+                if ($process) {
+                    Write-Host ("Stopping existing listener on port {0} (PID {1}, {2})..." -f $port, $ownerPid, $process.ProcessName) -ForegroundColor Yellow
+                    Stop-Process -Id $ownerPid -Force -ErrorAction Stop
+                }
+            }
+        }
+    }
+}
+
+function Wait-ServiceReady {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string[]]$Urls,
+        [Parameter(Mandatory = $true)][datetime]$Deadline
+    )
+
+    while ([datetime]::UtcNow -lt $Deadline) {
+        foreach ($url in $Urls) {
+            try {
+                $response = Invoke-WebRequest -Uri $url -Method Get -TimeoutSec 3 -UseBasicParsing -ErrorAction Stop
+                if ([int]$response.StatusCode -eq 200) {
+                    Write-Host ("  READY {0}: HTTP 200 ({1})" -f $Name, $url) -ForegroundColor Green
+                    return
+                }
+            } catch {
+                # The service may still be starting; retry until the shared deadline.
+            }
+        }
+        Start-Sleep -Seconds 2
+    }
+
+    throw ("Timed out after {0}s waiting for {1} at {2} to return HTTP 200." -f $StartupTimeoutSeconds, $Name, ($Urls -join " or "))
+}
 
 function Start-ServiceWindow {
     param(
@@ -52,6 +97,7 @@ function Start-ServiceWindow {
 }
 
 Write-Host "Starting Scam-Shield Co-Pilot local E2E demo stack..." -ForegroundColor Cyan
+Stop-PortListeners -Ports $Ports
 
 $aiProc = Start-ServiceWindow `
     -Title "Scam-Shield | ai-fastapi (:8000)" `
@@ -68,8 +114,14 @@ $frontendProc = Start-ServiceWindow `
     -WorkingDirectory $FrontendDir `
     -Command "npm run dev -- --host 127.0.0.1 --port 5173"
 
+Write-Host "Waiting for all demo services to return HTTP 200..." -ForegroundColor Cyan
+$readyDeadline = [datetime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
+Wait-ServiceReady -Name "ai-fastapi" -Urls @("http://127.0.0.1:8000/health") -Deadline $readyDeadline
+Wait-ServiceReady -Name "backend-go" -Urls @("http://localhost:8080/health") -Deadline $readyDeadline
+Wait-ServiceReady -Name "frontend-liff" -Urls @("http://localhost:5173", "http://127.0.0.1:5173") -Deadline $readyDeadline
+
 Write-Host ""
-Write-Host "All 3 demo services launched:" -ForegroundColor Green
+Write-Host "All 3 demo services are ready:" -ForegroundColor Green
 Write-Host ("  1) ai-fastapi    (PID {0}) -> http://127.0.0.1:8000" -f $aiProc.Id)
 Write-Host ("  2) backend-go    (PID {0}) -> http://localhost:8080" -f $backendProc.Id)
 Write-Host ("  3) frontend-liff (PID {0}) -> http://127.0.0.1:5173" -f $frontendProc.Id)
