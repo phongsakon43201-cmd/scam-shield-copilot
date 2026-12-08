@@ -136,6 +136,14 @@ export interface CallFeedbackResponse {
   reported_false_positive: boolean;
 }
 
+export type WaitlistContactType = "phone" | "line" | "email";
+
+export interface WaitlistSubmissionRequest {
+  contact_type: WaitlistContactType;
+  contact_value: string;
+  note?: string;
+}
+
 export interface AlertStreamEvent {
   event_type?: string;
   call_id: string;
@@ -288,6 +296,15 @@ export function submitCallFeedback(
   );
 }
 
+export function submitWaitlist(
+  payload: WaitlistSubmissionRequest,
+): Promise<{ status?: string; message?: string }> {
+  return requestJson<{ status?: string; message?: string }>("/v1/waitlist", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export function getAlertsStreamUrl(maxEvents?: number): string {
   const base = `${getApiBaseUrl()}/v1/guardian/alerts/stream`;
   if (typeof maxEvents === "number" && Number.isFinite(maxEvents) && maxEvents > 0) {
@@ -310,5 +327,6 @@ export const apiClient = {
   getGuardianQuota,
   createBillingCheckout,
   submitCallFeedback,
+  submitWaitlist,
   getAlertsStreamUrl,
 };

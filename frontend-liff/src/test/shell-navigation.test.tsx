@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, SETUP_COMPLETE_STORAGE_KEY } from "../App";
@@ -24,9 +24,28 @@ describe("Hybrid Navigation Shell", () => {
     vi.restoreAllMocks();
   });
 
-  it("guides new households through Setup 1 -> 2 and transitions into the 3-Tab Home Shell", async () => {
+  it.each(["/", "/welcome"])("shows the public landing page at %s and starts Setup 1 from its CTA", async (path) => {
+    window.history.replaceState({}, "", path);
+    render(<App />);
+
+    expect(screen.getByRole("heading", { name: /ปกป้องคนที่คุณรักจากสายหลอกลวง/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "ตัวอย่างเสียงแจ้งเตือน" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "ราคาโปร่งใส" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "ลงทะเบียนรับข่าวสาร" })).toBeInTheDocument();
+    expect(screen.queryByText(/ขั้นตอนที่ 1 จาก 2/)).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getAllByRole("button", { name: /เริ่มทดลองฟรี 14 วัน/ })[0]);
+    expect(window.location.pathname).toBe("/setup");
+    expect(screen.getByText("ขั้นตอนที่ 1 จาก 2")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /ขั้นตอนที่ 1:/ })).toBeInTheDocument();
+  });
+
+  it("guides new households from Landing -> Setup 1 -> 2 and into the 3-Tab Home Shell", async () => {
     const user = userEvent.setup();
-    const { container } = render(<App />);
+    const { container } = render(<App initialSetupComplete={false} />);
+
+    expect(screen.getByRole("heading", { name: /ปกป้องคนที่คุณรักจากสายหลอกลวง/ })).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: /เริ่มทดลองฟรี 14 วัน/ })[0]);
 
     // Step 1: OnboardingScreen (no bottom nav yet)
     expect(screen.getByText("ขั้นตอนที่ 1 จาก 2")).toBeInTheDocument();
@@ -47,6 +66,11 @@ describe("Hybrid Navigation Shell", () => {
     // Complete setup -> 3-Tab Home Shell landing on Live Alerts
     await user.click(screen.getByRole("button", { name: /เริ่มใช้งานหน้าเฝ้าระวัง/ }));
     expect(window.localStorage.getItem(SETUP_COMPLETE_STORAGE_KEY)).toBe("true");
+
+    act(() => {
+      window.history.replaceState({}, "", "/");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
 
     const nav = screen.getByRole("navigation", { name: "เมนูหลัก" });
     expect(nav).toBeInTheDocument();
@@ -80,7 +104,7 @@ describe("Hybrid Navigation Shell", () => {
     assertNoTechnicalJargon(container);
   });
 
-  it.each(["/?alert=1", "/?tab=alerts", "/#alerts"])(
+  it.each(["/?alert=1", "/?tab=alerts", "/#alerts", "/welcome?alert=1", "/welcome#alerts"])(
     "bypasses Guided Setup and lands directly on เฝ้าระวัง for LINE deep-link %s",
     (url) => {
       window.history.replaceState({}, "", url);
@@ -97,7 +121,7 @@ describe("Hybrid Navigation Shell", () => {
     },
   );
 
-  it.each(["/?checkout=success", "/?checkout=cancel"])(
+  it.each(["/?checkout=success", "/?checkout=cancel", "/welcome?checkout=success"])(
     "lands directly on เสียงและโควตา for Stripe return query %s",
     (url) => {
       window.history.replaceState({}, "", url);
@@ -114,6 +138,16 @@ describe("Hybrid Navigation Shell", () => {
       assertNoTechnicalJargon(container);
     },
   );
+
+  it.each(["/", "/welcome"])("opens Home for a returning household at %s", (path) => {
+    window.history.replaceState({}, "", path);
+    window.localStorage.setItem(SETUP_COMPLETE_STORAGE_KEY, "true");
+    render(<App />);
+
+    expect(screen.queryByRole("heading", { name: /ปกป้องคนที่คุณรักจากสายหลอกลวง/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "เมนูหลัก" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "เฝ้าระวัง" })).toHaveAttribute("aria-current", "page");
+  });
 
   it("sends credentials: include and hits Swagger-aligned paths in apiClient", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(

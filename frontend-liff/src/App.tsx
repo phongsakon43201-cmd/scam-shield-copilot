@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LiveAlertsScreen } from "./features/alerts/LiveAlertsScreen";
+import { LandingScreen } from "./features/landing/LandingScreen";
 import { OnboardingScreen } from "./features/onboarding/OnboardingScreen";
 import { QuotaScreen } from "./features/quota/QuotaScreen";
 import { SeniorsScreen } from "./features/seniors/SeniorsScreen";
@@ -10,12 +11,13 @@ export type SetupStep = 1 | 2;
 export const SETUP_COMPLETE_STORAGE_KEY = "scam_shield_setup_complete";
 
 interface InitialRoute {
-  mode: "setup" | "home";
+  mode: "landing" | "setup" | "home";
   activeTab: HomeTab;
   setupComplete: boolean;
 }
 
 export function resolveInitialRoute(
+  pathname: string,
   search: string,
   hash: string,
   persistedSetupComplete: boolean,
@@ -54,6 +56,14 @@ export function resolveInitialRoute(
     };
   }
 
+  if (pathname === "/" || pathname === "/welcome") {
+    return {
+      mode: "landing",
+      activeTab: "alerts",
+      setupComplete: false,
+    };
+  }
+
   return {
     mode: "setup",
     activeTab: "alerts",
@@ -86,22 +96,49 @@ export function App({ initialSetupComplete }: AppProps) {
     typeof initialSetupComplete === "boolean"
       ? initialSetupComplete
       : readPersistedSetupComplete();
+  const [setupComplete, setSetupComplete] = useState(persisted);
 
   const initialRoute = resolveInitialRoute(
+    window.location.pathname,
     window.location.search,
     window.location.hash,
-    persisted,
+    setupComplete,
   );
 
-  const [mode, setMode] = useState<"setup" | "home">(initialRoute.mode);
+  const [mode, setMode] = useState<"landing" | "setup" | "home">(initialRoute.mode);
   const [setupStep, setSetupStep] = useState<SetupStep>(1);
   const [activeTab, setActiveTab] = useState<HomeTab>(initialRoute.activeTab);
   const [showVoiceSettings, setShowVoiceSettings] = useState(false);
 
+  useEffect(() => {
+    const syncRoute = () => {
+      const route = resolveInitialRoute(
+        window.location.pathname,
+        window.location.search,
+        window.location.hash,
+        setupComplete,
+      );
+      setMode(route.mode);
+      setSetupStep(1);
+      setActiveTab(route.activeTab);
+      setShowVoiceSettings(false);
+    };
+
+    window.addEventListener("popstate", syncRoute);
+    return () => window.removeEventListener("popstate", syncRoute);
+  }, [setupComplete]);
+
   const handleCompleteSetup = () => {
     writePersistedSetupComplete(true);
+    setSetupComplete(true);
     setMode("home");
     setActiveTab("alerts");
+  };
+
+  const handleStartSetup = () => {
+    window.history.pushState({}, "", "/setup");
+    setMode("setup");
+    setSetupStep(1);
   };
 
   const handleTabSelect = (tab: HomeTab) => {
@@ -114,12 +151,18 @@ export function App({ initialSetupComplete }: AppProps) {
       <header className="app-header">
         <h1 className="app-brand">ผู้ช่วยกันมิจฉาชีพ</h1>
         <span className="status-chip">
-          {mode === "setup" ? `ตั้งค่า ${setupStep}/2` : "พร้อมดูแล"}
+          {mode === "landing"
+            ? "ดูแลคนที่คุณรัก"
+            : mode === "setup"
+              ? `ตั้งค่า ${setupStep}/2`
+              : "พร้อมดูแล"}
         </span>
       </header>
 
       <main className="app-main">
-        {mode === "setup" ? (
+        {mode === "landing" ? (
+          <LandingScreen onStartSetup={handleStartSetup} />
+        ) : mode === "setup" ? (
           <>
             <div className="stepper-wrap" aria-label={`ขั้นตอนที่ ${setupStep} จาก 2`}>
               <span className="stepper-label">ขั้นตอนที่ {setupStep} จาก 2</span>
