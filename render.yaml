@@ -59,7 +59,7 @@ services:
       # Update this host if scam-shield-api is renamed on Render.
       - type: rewrite
         source: /v1/*
-        destination: https://scam-shield-api.onrender.com/v1/*
+        destination: https://scam-shield-api-gvar.onrender.com/v1/*
       - type: rewrite
         source: /*
         destination: /index.html
