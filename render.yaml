@@ -30,7 +30,7 @@ services:
           type: web
           property: hostport
       - key: FRONTEND_ORIGIN
-        sync: false
+        value: https://scam-shield-liff.onrender.com
       - key: MONGO_URI
         sync: false
       - key: REDIS_ADDR
